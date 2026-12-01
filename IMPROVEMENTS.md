@@ -102,7 +102,7 @@
 - [x] Test malformed JSON `choices` in stream chunks — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a non-array choices value is ignored without breaking text streaming.
 - [x] Verify stream timeout is attached to fetch signal — `src/stream.ts`, `test/stream.test.ts`. Acceptance: fetch receives a signal when positive `timeoutMs` is configured.
 - [x] Combine caller abort and timeout signals — `src/stream.ts`, `test/stream.test.ts`. Acceptance: with `timeoutMs` set, aborting the caller signal aborts the combined fetch signal and yields `aborted`.
-- [ ] Verify `onPayload` can return a replacement payload object — `src/stream.ts`, `test/stream.test.ts`. Acceptance: replacement payload fields are serialized instead of the original request.
+- [x] Verify `onPayload` can return a replacement payload object — `src/stream.ts`, `test/stream.test.ts`. Acceptance: replacement payload fields are serialized instead of the original request.
 - [ ] Test discovery model fetch sends `Accept: application/json` — `src/models.ts`, `test/models.test.ts`. Acceptance: `/models` request advertises JSON response support.
 - [x] Remove unsupported `exclude` from required schemas — `src/wire.ts`, `test/wire.test.ts`. Acceptance: required `exclude` is omitted alongside the unsupported property while other required fields remain.
 - [x] Test malformed function arguments fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: invalid function argument JSON results in a structured tool call with empty arguments.

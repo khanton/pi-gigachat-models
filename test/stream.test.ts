@@ -391,10 +391,11 @@ test("sends payload transformations returned by onPayload", async () => {
 	await streamGigaChat(MODEL, context, {
 		apiKey: "token",
 		fetch: fetchImpl,
-		onPayload: (payload) => ({ ...(payload as Record<string, unknown>), temperature: 0.25 }),
+		onPayload: (payload) => ({ ...(payload as Record<string, unknown>), model: "custom-model", temperature: 0.25 }),
 	}).result();
 	const body = JSON.parse(String(requests[0]?.body)) as Record<string, unknown>;
 	assert.equal(body.temperature, 0.25);
+	assert.equal(body.model, "custom-model");
 });
 
 test("keeps the default payload when onPayload returns void", async () => {

@@ -346,6 +346,7 @@ export async function* iterateSseData(body: ReadableStream<Uint8Array>): AsyncGe
 	const decoder = new TextDecoder();
 	const dataLines: string[] = [];
 	let buffer = "";
+	let completed = false;
 
 	const flush = (): string | undefined => {
 		if (dataLines.length === 0) return undefined;
@@ -357,7 +358,10 @@ export async function* iterateSseData(body: ReadableStream<Uint8Array>): AsyncGe
 	try {
 		while (true) {
 			const { done, value } = await reader.read();
-			if (done) break;
+			if (done) {
+				completed = true;
+				break;
+			}
 			buffer += decoder.decode(value, { stream: true });
 
 			let newline = buffer.indexOf("\n");
@@ -387,6 +391,13 @@ export async function* iterateSseData(body: ReadableStream<Uint8Array>): AsyncGe
 		const payload = flush();
 		if (payload !== undefined) yield payload;
 	} finally {
+		if (!completed) {
+			try {
+				await reader.cancel();
+			} catch {
+				// Preserve the original stream error or consumer cancellation.
+			}
+		}
 		reader.releaseLock();
 	}
 }

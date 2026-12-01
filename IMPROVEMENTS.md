@@ -38,3 +38,6 @@
 - [x] Detect SSE content types case-insensitively — `src/stream.ts`, `test/stream.test.ts`. Acceptance: mixed-case `Text/Event-Stream` is parsed as SSE and streams text correctly.
 - [x] Verify chunk usage without `choices` is retained — `src/stream.ts`, `test/stream.test.ts`. Acceptance: usage-only chunks update final token usage while emitting no content.
 - [x] Test discovery model names with whitespace — `src/models.ts`, `test/models.test.ts`. Acceptance: normalized IDs are trimmed before lookup and model creation.
+- [x] Cancel SSE reader when iteration stops early — `src/wire.ts`, `test/wire.test.ts`. Acceptance: breaking from the event generator invokes the underlying stream's cancel callback.
+- [ ] Verify configured user agent on model discovery — `src/models.ts`, `test/models.test.ts`. Acceptance: `/models` requests include the exported GigaChat user-agent value.
+- [ ] Test auth cache deduplication after failed exchange — `src/auth.ts`, `test/auth.test.ts`. Acceptance: failed in-flight token requests are cleared so a later call can retry.

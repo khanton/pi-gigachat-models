@@ -332,6 +332,20 @@ test("iterateSseData preserves UTF-8 characters split across byte chunks", async
 	assert.deepEqual(events, ["Привет"]);
 });
 
+test("iterateSseData cancels the reader when iteration stops early", async () => {
+	let cancelled = false;
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(new TextEncoder().encode("data: first\n\n"));
+		},
+		cancel() {
+			cancelled = true;
+		},
+	});
+	for await (const _event of iterateSseData(body)) break;
+	assert.equal(cancelled, true);
+});
+
 test("iterateSseData yields a final data line without trimming payload spaces", async () => {
 	const events: string[] = [];
 	for await (const data of iterateSseData(streamOf(["data: final "]))) events.push(data);

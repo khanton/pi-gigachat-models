@@ -367,6 +367,25 @@ test("provider refresh fetches and publishes discovered models", async () => {
 	assert.ok(provider.getModels().some((model) => model.id === "New-Model"));
 });
 
+test("provider refresh stops when stored-model publication is declined", async () => {
+	let fetchCalls = 0;
+	const provider = createGigaChatProvider({
+		fetchImpl: (async () => {
+			fetchCalls += 1;
+			return jsonResponse({});
+		}) as unknown as typeof globalThis.fetch,
+	});
+	const refreshModels = provider.refreshModels;
+	assert.ok(refreshModels);
+	await refreshModels({
+		stored: { models: [] },
+		allowNetwork: true,
+		signal: new AbortController().signal,
+		publish: async () => false,
+	} as unknown as Parameters<typeof refreshModels>[0]);
+	assert.equal(fetchCalls, 0);
+});
+
 test("createGigaChatProvider registers auth, models and the chat implementation", () => {
 	const provider = createGigaChatProvider({ baseUrl: "https://proxy.example/v1", authUrl: AUTH_URL });
 

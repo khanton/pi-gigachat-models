@@ -348,6 +348,25 @@ test("discoverModels reports missing configuration", async () => {
 	);
 });
 
+test("provider refresh fetches and publishes discovered models", async () => {
+	const { urls, fetchImpl } = catalogFetch([{ id: "GigaChat-2-Max", type: "chat" }, { id: "New-Model", type: "chat" }]);
+	const provider = createGigaChatProvider({ baseUrl: BASE_URL, authUrl: AUTH_URL, fetchImpl });
+	const context = {
+		allowNetwork: true,
+		signal: new AbortController().signal,
+		credential: { type: "api_key", key: "provider-refresh-key" },
+		publish: async (event: { update?: () => void }) => {
+			event.update?.();
+			return true;
+		},
+	};
+	const refreshModels = provider.refreshModels;
+	assert.ok(refreshModels);
+	await refreshModels(context as unknown as Parameters<NonNullable<typeof refreshModels>>[0]);
+	assert.deepEqual(urls, [AUTH_URL, `${BASE_URL}/models`]);
+	assert.ok(provider.getModels().some((model) => model.id === "New-Model"));
+});
+
 test("createGigaChatProvider registers auth, models and the chat implementation", () => {
 	const provider = createGigaChatProvider({ baseUrl: "https://proxy.example/v1", authUrl: AUTH_URL });
 

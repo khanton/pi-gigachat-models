@@ -51,6 +51,9 @@
 - [x] Test function result JSON error wrapping — `src/wire.ts`, `test/wire.test.ts`. Acceptance: tool error content containing JSON is wrapped under the error key without losing the original payload.
 - [x] Verify model discovery preserves model ordering with duplicate unknown IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: first-seen unknown IDs remain ordered and duplicates are emitted once.
 - [x] Add built-in test coverage command — `package.json`, `README.md`. Acceptance: `npm run coverage` runs Node's built-in coverage reporter without adding dependencies.
+- [x] Exercise provider model refresh through its public API — `src/index.ts`, `test/models.test.ts`. Acceptance: an authorized refresh fetches, publishes, and exposes a discovered model.
+- [ ] Test provider refresh when publication is declined — `src/index.ts`, `test/models.test.ts`. Acceptance: a false publish result does not continue to network fetch after stored models.
+- [ ] Verify `getAllModels` includes dynamically discovered entries — `src/index.ts`, `test/models.test.ts`. Acceptance: the all-model list includes registered static and refreshed models.
 - [x] Verify `function_call_error` finish reason in stream output — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a function-call error finish reason produces an error result with the mapped message.
 - [x] Test malformed `functions_state_id` replay payloads — `src/wire.ts`, `test/wire.test.ts`. Acceptance: non-string replay IDs are ignored without throwing.
 - [x] Verify `/models` response model records without `type` remain discoverable — `src/models.ts`, `test/models.test.ts`. Acceptance: valid ID-only catalog entries are included as chat models.

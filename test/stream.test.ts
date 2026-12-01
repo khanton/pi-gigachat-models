@@ -1,0 +1,173 @@
+/**
+ * End-to-end tests for the GigaChat chat stream, using a stubbed fetch.
+ */
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { normalizeContext, type AssistantMessageEvent, type Tool } from "@earendil-works/pi-ai";
+
+import { buildModel } from "../src/models.ts";
+import { streamGigaChat } from "../src/stream.ts";
+import { decodeFunctionsStateId } from "../src/wire.ts";
+
+const MODEL = buildModel(
+	{ id: "GigaChat-2-Max", name: "GigaChat 2 Max", contextWindow: 128_000, maxTokens: 8_192 },
+	"https://api.example/v1",
+);
+
+function sseResponse(chunks: string[]): Response {
+	const encoder = new TextEncoder();
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+			controller.close();
+		},
+	});
+	return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+
+function captureFetch(response: Response): { fetchImpl: typeof globalThis.fetch; requests: RequestInit[] } {
+	const requests: RequestInit[] = [];
+	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+		requests.push(init ?? {});
+		return response;
+	}) as unknown as typeof globalThis.fetch;
+	return { fetchImpl, requests };
+}
+
+test("streams text, usage and the response model", async () => {
+	const { fetchImpl, requests } = captureFetch(
+		sseResponse([
+			'data: {"choices":[{"delta":{"content":"Привет","role":"assistant"},"index":0}],"model":"GigaChat-2-Max:2.0.28.2"}\n\n',
+			'data: {"choices":[{"delta":{"content":"!"},"index":0}]}\n\n',
+			'data: {"choices":[{"delta":{"content":""},"index":0,"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7,"precached_prompt_tokens":1}}\n\n',
+			"data: [DONE]\n\n",
+		]),
+	);
+
+	const context = normalizeContext({
+		systemPrompt: "You are helpful.",
+		messages: [{ role: "user", content: "Say hi", timestamp: Date.now() }],
+	});
+
+	const stream = streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl });
+	const events: AssistantMessageEvent[] = [];
+	for await (const event of stream) events.push(event);
+	const message = await stream.result();
+
+	assert.equal(message.stopReason, "stop");
+	assert.equal(message.responseModel, "GigaChat-2-Max:2.0.28.2");
+	assert.deepEqual(
+		message.content.map((block) => (block.type === "text" ? block.text : block.type)),
+		["Привет!"],
+	);
+	assert.equal(message.usage.input, 5);
+	assert.equal(message.usage.output, 2);
+	assert.equal(message.usage.cacheRead, 1);
+	assert.equal(message.usage.totalTokens, 7);
+	assert.ok(events.some((event) => event.type === "text_start"));
+	assert.ok(events.some((event) => event.type === "text_end"));
+
+	const body = JSON.parse(String(requests[0]?.body)) as Record<string, unknown>;
+	assert.equal(body.model, "GigaChat-2-Max");
+	assert.equal(body.stream, true);
+	assert.equal(body.max_tokens, 8_192);
+	assert.deepEqual(body.messages, [
+		{ role: "system", content: "You are helpful." },
+		{ role: "user", content: "Say hi" },
+	]);
+	const headers = new Headers(requests[0]?.headers);
+	assert.equal(headers.get("authorization"), "Bearer token");
+});
+
+test("streams function calls with arguments and the functions_state_id", async () => {
+	const { fetchImpl, requests } = captureFetch(
+		sseResponse([
+			'data: {"choices":[{"delta":{"content":"","function_call":{"name":"read","arguments":{"path":"a.txt"}},"functions_state_id":"3e17f506-7a17-4fef-88d9-28109f1bb3a2"},"index":0,"finish_reason":"function_call"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}\n\n',
+			"data: [DONE]\n\n",
+		]),
+	);
+
+	const tool: Tool = { name: "read", description: "Read a file", parameters: { type: "object" } };
+	const context = normalizeContext({
+		systemPrompt: "You are helpful.",
+		messages: [{ role: "user", content: "Read a.txt", timestamp: Date.now() }],
+		tools: [tool],
+	});
+
+	const stream = streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl });
+	const events: AssistantMessageEvent[] = [];
+	for await (const event of stream) events.push(event);
+	const message = await stream.result();
+
+	assert.equal(message.stopReason, "toolUse");
+	const toolCall = message.content.find((block) => block.type === "toolCall");
+	assert.ok(toolCall && toolCall.type === "toolCall");
+	assert.equal(toolCall.name, "read");
+	assert.deepEqual(toolCall.arguments, { path: "a.txt" });
+	assert.equal(decodeFunctionsStateId(toolCall.thoughtSignature), "3e17f506-7a17-4fef-88d9-28109f1bb3a2");
+	assert.ok(events.some((event) => event.type === "toolcall_start"));
+	assert.ok(events.some((event) => event.type === "toolcall_end"));
+
+	const body = JSON.parse(String(requests[0]?.body)) as Record<string, unknown>;
+	assert.equal(body.function_call, "auto");
+	assert.deepEqual(body.functions, [{ name: "read", description: "Read a file", parameters: { type: "object" } }]);
+});
+
+test("surfaces HTTP failures as error events", async () => {
+	const fetchImpl = (async () =>
+		new Response(JSON.stringify({ message: "Token is expired" }), {
+			status: 401,
+			statusText: "Unauthorized",
+			headers: { "Content-Type": "application/json" },
+		})) as unknown as typeof globalThis.fetch;
+
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const stream = streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl });
+	const events: AssistantMessageEvent[] = [];
+	for await (const event of stream) events.push(event);
+	const message = await stream.result();
+
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /401 Unauthorized/);
+	assert.match(message.errorMessage ?? "", /Token is expired/);
+	assert.match(message.errorMessage ?? "", /\/login gigachat/);
+});
+
+test("reports aborted requests", async () => {
+	const controller = new AbortController();
+	controller.abort();
+	const fetchImpl = (async () => {
+		throw new DOMException("The operation was aborted.", "AbortError");
+	}) as unknown as typeof globalThis.fetch;
+
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const stream = streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl, signal: controller.signal });
+	const message = await stream.result();
+
+	assert.equal(message.stopReason, "aborted");
+});
+
+test("applies caller header overrides and removes defaults set to null", async () => {
+	const { fetchImpl, requests } = captureFetch(sseResponse(["data: [DONE]\\n\\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const stream = streamGigaChat(MODEL, context, {
+		apiKey: "token",
+		fetch: fetchImpl,
+		headers: { Authorization: "Bearer replacement", "Cache-Control": null },
+	});
+	await stream.result();
+
+	const headers = new Headers(requests[0]?.headers);
+	assert.equal(headers.get("authorization"), "Bearer replacement");
+	assert.equal(headers.has("cache-control"), false);
+});
+
+test("requires an access token", async () => {
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, {}).result();
+
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /GIGACHAT_CREDENTIALS/);
+});

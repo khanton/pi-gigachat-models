@@ -100,11 +100,13 @@ test("discoverModels uses an environment access token without OAuth exchange", a
 test("discoverModels sends the configured user agent", async () => {
 	let modelRequestUserAgent: string | null = null;
 	let modelRequestAuthorization: string | null = null;
+	let modelRequestAccept: string | null = null;
 	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
 		if (String(url).includes("/oauth")) return jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
 		const headers = new Headers(init?.headers);
 		modelRequestUserAgent = headers.get("user-agent");
 		modelRequestAuthorization = headers.get("authorization");
+		modelRequestAccept = headers.get("accept");
 		return jsonResponse({ data: [{ id: "GigaChat-2-Max", type: "chat" }] });
 	}) as unknown as typeof globalThis.fetch;
 	await discoverModels({
@@ -115,6 +117,7 @@ test("discoverModels sends the configured user agent", async () => {
 	});
 	assert.equal(modelRequestUserAgent, USER_AGENT);
 	assert.equal(modelRequestAuthorization, "Bearer token");
+	assert.equal(modelRequestAccept, "application/json");
 });
 
 test("discoverModels preserves first-seen order and deduplicates unknown models", async () => {

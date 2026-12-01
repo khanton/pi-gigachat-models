@@ -195,6 +195,18 @@ test("surfaces HTTP failures as error events", async () => {
 	assert.match(message.errorMessage ?? "", /\/login gigachat/);
 });
 
+test("passes normalized response headers to onResponse", async () => {
+	const { fetchImpl } = captureFetch(sseResponse(["data: [DONE]\n\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	let receivedHeaders: Record<string, string> | undefined;
+	await streamGigaChat(MODEL, context, {
+		apiKey: "token",
+		fetch: fetchImpl,
+		onResponse: (response) => { receivedHeaders = response.headers; },
+	}).result();
+	assert.equal(receivedHeaders?.["content-type"], "text/event-stream");
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

@@ -75,6 +75,17 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	assert.equal(models[2]?.contextWindow, 128_000);
 });
 
+test("discoverModels ignores entries without string IDs", async () => {
+	const { fetchImpl } = catalogFetch([null, {}, { id: 42 }, { id: "GigaChat-2-Max", type: "chat" }]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max"]);
+});
+
 test("discoverModels reports HTTP failures from the models endpoint", async () => {
 	const fetchImpl = (async (url: string | URL | Request) =>
 		String(url).includes("/oauth")

@@ -435,7 +435,12 @@ export function streamGigaChat(
 			} else {
 				// Some proxies answer with a single JSON document even when streaming was requested.
 				const body = await response.text();
-				const chunk = JSON.parse(body) as GigaChatChunk;
+				let chunk: GigaChatChunk;
+				try {
+					chunk = JSON.parse(body) as GigaChatChunk;
+				} catch {
+					throw new Error("GigaChat returned invalid JSON in its chat response.");
+				}
 				await options?.onProviderStreamEvent?.(chunk, model);
 				handler.handle(chunk);
 			}

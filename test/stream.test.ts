@@ -148,6 +148,14 @@ test("streams function calls with arguments and the functions_state_id", async (
 	assert.deepEqual(body.functions, [{ name: "read", description: "Read a file", parameters: { type: "object" } }]);
 });
 
+test("reports malformed JSON from a non-SSE chat response clearly", async () => {
+	const fetchImpl = (async () => new Response("{invalid", { status: 200, headers: { "Content-Type": "application/json" } })) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /GigaChat returned invalid JSON in its chat response/);
+});
+
 test("reports a successful response with no body as an error", async () => {
 	const fetchImpl = (async () => new Response(null, { status: 200 })) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

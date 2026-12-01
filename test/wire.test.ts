@@ -269,6 +269,21 @@ test("iterateSseData reassembles events split across chunks", async () => {
 	assert.deepEqual(events, ['{"choices":[],', '{"choices":[]}', "[DONE]"]);
 });
 
+test("iterateSseData preserves UTF-8 characters split across byte chunks", async () => {
+	const encoded = new TextEncoder().encode("data: Привет\n\n");
+	const splitAt = encoded.indexOf(0xd0) + 1;
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(encoded.slice(0, splitAt));
+			controller.enqueue(encoded.slice(splitAt));
+			controller.close();
+		},
+	});
+	const events: string[] = [];
+	for await (const data of iterateSseData(body)) events.push(data);
+	assert.deepEqual(events, ["Привет"]);
+});
+
 test("iterateSseData joins multiple data lines within one event", async () => {
 	const body = streamOf(["data: first\ndata: second\n\n"]);
 	const events: string[] = [];

@@ -1,0 +1,120 @@
+/**
+ * Tests for model discovery and provider assembly.
+ */
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createGigaChatProvider } from "../src/index.ts";
+import { KNOWN_MODELS, discoverModels, staticModels } from "../src/models.ts";
+
+const BASE_URL = "https://api.example/v1";
+const AUTH_URL = "https://auth.example/api/v2/oauth";
+
+function jsonResponse(body: unknown, status = 200): Response {
+	return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function stubFetch(handler: (url: string) => Response) {
+	const urls: string[] = [];
+	const fetchImpl = (async (url: string | URL | Request) => {
+		const value = String(url);
+		urls.push(value);
+		return handler(value);
+	}) as unknown as typeof globalThis.fetch;
+	return { fetchImpl, urls };
+}
+
+function catalogFetch(models: unknown[]) {
+	return stubFetch((url) => {
+		if (url.includes("/oauth")) {
+			return jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		}
+		return jsonResponse({ object: "list", data: models });
+	});
+}
+
+test("staticModels exposes the documented catalog", () => {
+	const models = staticModels(BASE_URL);
+	assert.deepEqual(
+		models.map((model) => model.id),
+		KNOWN_MODELS.map((spec) => spec.id),
+	);
+	for (const model of models) {
+		assert.equal(model.provider, "gigachat");
+		assert.equal(model.api, "gigachat-chat");
+		assert.equal(model.baseUrl, BASE_URL);
+		assert.deepEqual(model.input, ["text"]);
+		assert.equal(model.cost.input, 0);
+	}
+});
+
+test("discoverModels keeps documented order and appends new chat models", async () => {
+	const { fetchImpl, urls } = catalogFetch([
+		{ id: "GigaChat-2-Max", type: "chat" },
+		{ id: "GigaChat:2.0.28.2", type: "chat" },
+		{ id: "Embeddings", type: "embedder" },
+		{ id: "GigaChat-3-Ultra", type: "chat" },
+		{ id: "GigaChat-2-Max", type: "chat" },
+	]);
+
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+
+	assert.deepEqual(
+		models.map((model) => model.id),
+		["GigaChat-3-Ultra", "GigaChat-2-Max", "GigaChat"],
+	);
+	assert.deepEqual(urls, [AUTH_URL, `${BASE_URL}/models`]);
+	assert.equal(models[2]?.contextWindow, 128_000);
+});
+
+test("discoverModels reports HTTP failures from the models endpoint", async () => {
+	const fetchImpl = (async (url: string | URL | Request) =>
+		String(url).includes("/oauth")
+			? jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 })
+			: new Response("unavailable", { status: 503, statusText: "Service Unavailable" })) as unknown as typeof globalThis.fetch;
+
+	await assert.rejects(
+		discoverModels({ credential: { type: "api_key", key: "auth-key" }, baseUrl: BASE_URL, authUrl: AUTH_URL, fetchImpl }),
+		/GigaChat model discovery failed \(503 Service Unavailable\)/,
+	);
+});
+
+test("discoverModels falls back to the documented catalog on an empty answer", async () => {
+	const { fetchImpl } = catalogFetch([]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.equal(models.length, KNOWN_MODELS.length);
+});
+
+test("discoverModels reports missing configuration", async () => {
+	await assert.rejects(
+		discoverModels({
+			baseUrl: BASE_URL,
+			authUrl: AUTH_URL,
+			fetchImpl: stubFetch(() => jsonResponse({})).fetchImpl,
+		}),
+		/GIGACHAT_CREDENTIALS/,
+	);
+});
+
+test("createGigaChatProvider registers auth, models and the chat implementation", () => {
+	const provider = createGigaChatProvider({ baseUrl: "https://proxy.example/v1", authUrl: AUTH_URL });
+
+	assert.equal(provider.id, "gigachat");
+	assert.equal(provider.name, "GigaChat");
+	assert.equal(provider.baseUrl, "https://proxy.example/v1");
+	assert.ok(provider.auth.apiKey, "Authorization-key auth is required for /login");
+	assert.equal(provider.auth.apiKey?.name, "GigaChat Authorization key");
+	assert.equal(provider.getModels().length, KNOWN_MODELS.length);
+	assert.equal(provider.getModels()[0]?.baseUrl, "https://proxy.example/v1");
+});

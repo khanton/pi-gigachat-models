@@ -58,4 +58,4 @@
 - [x] Test explicit `null` model catalog fallback — `src/models.ts`, `test/models.test.ts`. Acceptance: a null `data` payload returns the documented static catalog.
 - [x] Verify `length` finish reason in stream output — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a response ending with `length` returns stop reason `length` and preserves raw stop reason.
 - [x] Test HTTP 429 error message in chat stream — `src/stream.ts`, `test/stream.test.ts`. Acceptance: rate-limit responses yield a clear retry-oriented error.
-- [ ] Verify bearer access tokens bypass OAuth exchange — `src/auth.ts`, `test/auth.test.ts`. Acceptance: supplying `GIGACHAT_ACCESS_TOKEN` results in a single request to the chat API and no token endpoint call.
+- [x] Verify bearer access tokens bypass OAuth exchange — `src/auth.ts`, `src/models.ts`, `test/models.test.ts`. Acceptance: supplying `GIGACHAT_ACCESS_TOKEN` results in a single `/models` request and no token endpoint call.

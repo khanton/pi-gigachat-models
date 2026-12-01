@@ -77,6 +77,24 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	assert.equal(models[2]?.contextWindow, 128_000);
 });
 
+test("discoverModels uses an environment access token without OAuth exchange", async () => {
+	const variableNames = ["GIGACHAT_CREDENTIALS", "GIGACHAT_AUTHORIZATION_KEY", "GIGACHAT_ACCESS_TOKEN"] as const;
+	const previous = Object.fromEntries(variableNames.map((name) => [name, process.env[name]]));
+	for (const name of variableNames) delete process.env[name];
+	process.env.GIGACHAT_ACCESS_TOKEN = "ready-token";
+	const { urls, fetchImpl } = catalogFetch([{ id: "GigaChat-2-Max", type: "chat" }]);
+	try {
+		await discoverModels({ baseUrl: BASE_URL, authUrl: AUTH_URL, fetchImpl });
+		assert.deepEqual(urls, [`${BASE_URL}/models`]);
+	} finally {
+		for (const name of variableNames) {
+			const value = previous[name];
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+	}
+});
+
 test("discoverModels sends the configured user agent", async () => {
 	let modelRequestUserAgent: string | null = null;
 	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {

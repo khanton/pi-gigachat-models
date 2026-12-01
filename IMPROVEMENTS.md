@@ -76,4 +76,4 @@
 - [x] Verify `withGigaChatTrust` preserves custom dispatcher options — `src/tls.ts`, `test/tls.test.ts`. Acceptance: unrelated request fields survive dispatcher attachment.
 - [x] Normalize prefixed OAuth Authorization values correctly — `src/auth.ts`, `test/auth.test.ts`. Acceptance: `Authorization: Basic …` and stray `Bearer …` inputs normalize to the bare key.
 - [x] Verify `normalizeAuthorizationKey` handles inner quotes with prefixes — `src/auth.ts`, `test/auth.test.ts`. Acceptance: quoted `Basic …` values normalize without retaining wrappers or prefix.
-- [ ] Test malformed JSON OAuth body errors stay actionable — `src/auth.ts`, `test/auth.test.ts`. Acceptance: invalid OAuth JSON triggers the clear non-JSON response message.
+- [x] Test malformed JSON OAuth body errors stay actionable — `src/auth.ts`, `test/auth.test.ts`. Acceptance: invalid OAuth JSON triggers the clear non-JSON response message.

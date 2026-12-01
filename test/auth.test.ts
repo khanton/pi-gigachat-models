@@ -179,6 +179,14 @@ test("requestAccessToken preserves millisecond expiry timestamps", async () => {
 	assert.equal(token.expiresAt, expiresAt);
 });
 
+test("requestAccessToken reports malformed JSON response bodies clearly", async () => {
+	const fetchImpl = (async () => new Response("{invalid", { status: 200 })) as unknown as typeof globalThis.fetch;
+	await assert.rejects(
+		requestAccessToken({ authorizationKey: "auth-key", scope: "GIGACHAT_API_PERS", authUrl: AUTH_URL, fetchImpl }),
+		/GigaChat token request returned a body that is not JSON/,
+	);
+});
+
 test("requestAccessToken rejects a successful response with an empty access token", async () => {
 	const fetchImpl = (async () => jsonResponse({ access_token: "", expires_at: 1_700_000_000 })) as unknown as typeof globalThis.fetch;
 	await assert.rejects(

@@ -4,8 +4,9 @@
 
 import assert from "node:assert/strict";
 import { X509Certificate } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { delimiter } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { tmpdir } from "node:os";
 import test from "node:test";
 
 import {
@@ -48,10 +49,20 @@ test("collectCaCertificates keeps the default roots and appends extra files", ()
 	assert.deepEqual(extra.slice(-2), bundledCaPaths().map((path) => readFileSync(path, "utf8")));
 });
 
-test("collectCaCertificates reports unreadable files instead of throwing", () => {
-	const missing: string[] = [];
-	collectCaCertificates({ env: { GIGACHAT_CA_BUNDLE: "/nonexistent/ca.pem" }, onMissing: (path) => missing.push(path) });
-	assert.deepEqual(missing, ["/nonexistent/ca.pem"]);
+test("collectCaCertificates reports missing and invalid PEM files", () => {
+	const directory = mkdtempSync(join(tmpdir(), "gigachat-ca-"));
+	const invalidPem = join(directory, "invalid.pem");
+	writeFileSync(invalidPem, "not a certificate");
+	try {
+		const missing: string[] = [];
+		collectCaCertificates({
+			env: { GIGACHAT_CA_BUNDLE: `/nonexistent/ca.pem${delimiter}${invalidPem}` },
+			onMissing: (path) => missing.push(path),
+		});
+		assert.deepEqual(missing, ["/nonexistent/ca.pem", invalidPem]);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
 });
 
 test("withGigaChatTrust attaches a dispatcher and keeps the rest of the init", () => {

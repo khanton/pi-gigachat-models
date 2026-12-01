@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createGigaChatProvider } from "../src/index.ts";
+import { USER_AGENT } from "../src/constants.ts";
 import { KNOWN_MODELS, discoverModels, staticModels } from "../src/models.ts";
 
 const BASE_URL = "https://api.example/v1";
@@ -74,6 +75,22 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	);
 	assert.deepEqual(urls, [AUTH_URL, `${BASE_URL}/models`]);
 	assert.equal(models[2]?.contextWindow, 128_000);
+});
+
+test("discoverModels sends the configured user agent", async () => {
+	let modelRequestUserAgent: string | null = null;
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		if (String(url).includes("/oauth")) return jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		modelRequestUserAgent = new Headers(init?.headers).get("user-agent");
+		return jsonResponse({ data: [{ id: "GigaChat-2-Max", type: "chat" }] });
+	}) as unknown as typeof globalThis.fetch;
+	await discoverModels({
+		credential: { type: "api_key", key: "auth-key-user-agent" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.equal(modelRequestUserAgent, USER_AGENT);
 });
 
 test("discoverModels trims whitespace around model IDs", async () => {

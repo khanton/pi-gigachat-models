@@ -321,10 +321,10 @@ test("iterateSseData preserves UTF-8 characters split across byte chunks", async
 	assert.deepEqual(events, ["Привет"]);
 });
 
-test("iterateSseData yields a final data line without a trailing newline", async () => {
+test("iterateSseData yields a final data line without trimming payload spaces", async () => {
 	const events: string[] = [];
-	for await (const data of iterateSseData(streamOf(["data: final"]))) events.push(data);
-	assert.deepEqual(events, ["final"]);
+	for await (const data of iterateSseData(streamOf(["data: final "]))) events.push(data);
+	assert.deepEqual(events, ["final "]);
 });
 
 test("iterateSseData joins multiple data lines within one event", async () => {

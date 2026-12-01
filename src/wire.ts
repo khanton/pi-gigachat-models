@@ -1,0 +1,435 @@
+/**
+ * GigaChat wire format.
+ *
+ * GigaChat speaks a variant of the legacy OpenAI Chat Completions protocol:
+ *
+ * - tools are declared through `functions` (name/description/parameters),
+ * - the assistant replies with `function_call: { name, arguments }` where
+ *   `arguments` is a JSON object, not a string,
+ * - tool results travel as `role: "function"` messages whose `content` is a
+ *   stringified JSON object,
+ * - only one `function_call` may appear per assistant message.
+ *
+ * This module contains no pi runtime imports so it can be unit tested on its
+ * own; the chat stream in `stream.ts` drives it.
+ */
+
+import type { Message, Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
+
+/** Text used in place of image blocks, which this provider does not forward. */
+const IMAGE_PLACEHOLDER = "[image omitted: the GigaChat provider sends text only]";
+
+export interface GigaChatFunctionCall {
+	name: string;
+	arguments: Record<string, unknown>;
+}
+
+export interface GigaChatMessage {
+	role: "system" | "user" | "assistant" | "function";
+	content: string;
+	function_call?: GigaChatFunctionCall;
+	functions_state_id?: string;
+	name?: string;
+}
+
+export interface GigaChatFunctionDescription {
+	name: string;
+	description?: string;
+	parameters?: unknown;
+}
+
+export interface GigaChatRequest {
+	model: string;
+	messages: GigaChatMessage[];
+	functions?: GigaChatFunctionDescription[];
+	function_call?: "auto" | "none";
+	stream: boolean;
+	max_tokens?: number;
+	temperature?: number;
+	update_interval?: number;
+	[key: string]: unknown;
+}
+
+export interface GigaChatUsage {
+	prompt_tokens?: number;
+	completion_tokens?: number;
+	total_tokens?: number;
+	precached_prompt_tokens?: number;
+}
+
+export interface GigaChatFunctionCallDelta {
+	name?: string;
+	arguments?: unknown;
+}
+
+export interface GigaChatChoice {
+	index?: number;
+	delta?: {
+		role?: string;
+		content?: string | null;
+		function_call?: GigaChatFunctionCallDelta;
+		functions_state_id?: string;
+	};
+	message?: {
+		role?: string;
+		content?: string | null;
+		function_call?: GigaChatFunctionCallDelta;
+		functions_state_id?: string;
+	};
+	finish_reason?: string | null;
+}
+
+export interface GigaChatChunk {
+	model?: string;
+	created?: number;
+	choices?: GigaChatChoice[];
+	usage?: GigaChatUsage;
+}
+
+/**
+ * Signature stored on a pi tool call so the `functions_state_id` of the
+ * response that produced it can be replayed on the next request. Wrapped in an
+ * object so other providers' replay parsers ignore it.
+ */
+export function encodeToolSignature(functionsStateId: string): string {
+	return JSON.stringify({ gigachat: { functionsStateId } });
+}
+
+export function decodeFunctionsStateId(signature: string | undefined): string | undefined {
+	if (!signature) return undefined;
+	try {
+		const parsed: unknown = JSON.parse(signature);
+		if (!parsed || typeof parsed !== "object") return undefined;
+		const gigachat = (parsed as Record<string, unknown>).gigachat;
+		if (!gigachat || typeof gigachat !== "object") return undefined;
+		const stateId = (gigachat as Record<string, unknown>).functionsStateId;
+		return typeof stateId === "string" && stateId.length > 0 ? stateId : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Flatten pi content blocks into plain text, dropping thinking blocks. */
+export function blocksToText(content: unknown): string {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	const parts: string[] = [];
+	for (const block of content) {
+		if (!block || typeof block !== "object") continue;
+		const record = block as Record<string, unknown>;
+		if (record.type === "text" && typeof record.text === "string") {
+			parts.push(record.text);
+		} else if (record.type === "image") {
+			parts.push(IMAGE_PLACEHOLDER);
+		}
+	}
+	return parts.join("\n");
+}
+
+function isToolCallBlock(block: unknown): block is ToolCall {
+	return Boolean(block) && typeof block === "object" && (block as { type?: string }).type === "toolCall";
+}
+
+/**
+ * Turn a tool result into the JSON-in-a-string body GigaChat expects. Text that
+ * already is valid JSON is passed through untouched; anything else is wrapped
+ * so the model always receives a JSON object.
+ */
+export function toFunctionContent(text: string, isError = false): string {
+	const trimmed = text.trim();
+	if (trimmed.length === 0) return isError ? JSON.stringify({ error: "Tool failed without a message." }) : "{}";
+	try {
+		const parsed: unknown = JSON.parse(trimmed);
+		if (isError) {
+			return JSON.stringify({ error: parsed });
+		}
+		if (parsed !== null && typeof parsed === "object") return trimmed;
+	} catch {
+		// Not JSON: wrap it below.
+	}
+	return JSON.stringify(isError ? { error: trimmed } : { result: trimmed });
+}
+
+function toolResultContent(message: ToolResultMessage): string {
+	return toFunctionContent(blocksToText(message.content), message.isError);
+}
+
+function findToolResult(messages: readonly Message[], start: number, toolCallId: string): ToolResultMessage | undefined {
+	for (let index = start; index < messages.length; index++) {
+		const message = messages[index];
+		if (!message) continue;
+		if (message.role === "toolResult" && message.toolCallId === toolCallId) return message;
+	}
+	return undefined;
+}
+
+/**
+ * Convert a pi transcript into GigaChat messages.
+ *
+ * GigaChat accepts a single leading system message and at most one
+ * `function_call` per assistant message, so an assistant turn with several tool
+ * calls is expanded into one assistant/function message pair per call. That
+ * keeps every `function_call` paired with its result, which GigaChat requires
+ * in history.
+ */
+export function buildMessages(options: {
+	systemPrompt: string;
+	messages: readonly Message[];
+}): GigaChatMessage[] {
+	const result: GigaChatMessage[] = [];
+	const systemPrompt = options.systemPrompt.trim();
+	if (systemPrompt.length > 0) result.push({ role: "system", content: systemPrompt });
+
+	const consumedResults = new Set<string>();
+
+	for (let index = 0; index < options.messages.length; index++) {
+		const message = options.messages[index];
+		if (!message) continue;
+
+		if (message.role === "system") continue; // Folded into the leading system message.
+
+		if (message.role === "user") {
+			const text = blocksToText(message.content).trim();
+			if (text.length > 0) result.push({ role: "user", content: text });
+			continue;
+		}
+
+		if (message.role === "toolResult") {
+			if (consumedResults.has(message.toolCallId)) continue;
+			result.push({ role: "function", content: toolResultContent(message), name: message.toolName });
+			continue;
+		}
+
+		if (message.role !== "assistant") continue;
+
+		const text = blocksToText(message.content).trim();
+		const calls = message.content.filter(isToolCallBlock);
+		if (calls.length === 0) {
+			if (text.length > 0) result.push({ role: "assistant", content: text });
+			continue;
+		}
+
+		const functionsStateId = calls.map((call) => decodeFunctionsStateId(call.thoughtSignature)).find(Boolean);
+		calls.forEach((call, callIndex) => {
+			result.push({
+				role: "assistant",
+				content: callIndex === 0 ? text : "",
+				function_call: { name: call.name, arguments: call.arguments },
+				...(functionsStateId ? { functions_state_id: functionsStateId } : {}),
+			});
+
+			const toolResult = findToolResult(options.messages, index + 1, call.id);
+			if (toolResult) {
+				consumedResults.add(call.id);
+				result.push({ role: "function", content: toolResultContent(toolResult), name: call.name });
+			} else {
+				result.push({
+					role: "function",
+					content: JSON.stringify({ error: "Tool result is missing from the conversation." }),
+					name: call.name,
+				});
+			}
+		});
+	}
+
+	return result;
+}
+
+/**
+ * GigaChat accepts a narrower JSON Schema subset than pi tools may provide.
+ * In particular, its validator rejects union-valued `type` fields such as
+ * `type: ["string", "null"]` (reported as `properties.<name>.type is wrong`).
+ * Flatten nullable type unions to their non-null type and recurse through
+ * objects/arrays while retaining the rest of each schema.
+ */
+export function normalizeFunctionSchema(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(normalizeFunctionSchema);
+	if (!value || typeof value !== "object") return value;
+
+	const schema = value as Record<string, unknown>;
+	const normalized: Record<string, unknown> = {};
+	for (const [key, child] of Object.entries(schema)) {
+		if (key === "type" && Array.isArray(child)) {
+			const type = child.find((item) => item !== "null");
+			normalized.type = typeof type === "string" ? type : "object";
+		} else if (key === "anyOf" || key === "oneOf") {
+			// GigaChat rejects schema unions. Keep the first representable branch;
+			// nullable unions have their null branch removed below.
+			const branches = Array.isArray(child) ? child : [];
+			const selected = branches.find((branch) => {
+				if (!branch || typeof branch !== "object") return false;
+				const branchType = (branch as Record<string, unknown>).type;
+				return branchType !== "null";
+			});
+			if (selected !== undefined) Object.assign(normalized, normalizeFunctionSchema(selected));
+		} else if (key === "properties" && child && typeof child === "object" && !Array.isArray(child)) {
+			const properties: Record<string, unknown> = {};
+			for (const [name, property] of Object.entries(child as Record<string, unknown>)) {
+				const propertySchema = property && typeof property === "object" ? property as Record<string, unknown> : {};
+				// The GigaChat validator rejects `exclude` schemas exposed by pi tools
+				// (often a union of string and string[]); this is an optional
+				// convenience argument, so omit it rather than send an invalid schema.
+				if (name === "exclude" && (Array.isArray(propertySchema.type) || propertySchema.anyOf || propertySchema.oneOf)) continue;
+				properties[name] = normalizeFunctionSchema(property);
+			}
+			normalized[key] = properties;
+		} else if (key === "required" && Array.isArray(child)) {
+			const sourceProperties = schema.properties;
+			const excluded = sourceProperties && typeof sourceProperties === "object"
+				? Object.entries(sourceProperties as Record<string, unknown>)
+					.filter(([name, property]) => name === "exclude" && property && typeof property === "object" &&
+						(Array.isArray((property as Record<string, unknown>).type) || (property as Record<string, unknown>).anyOf || (property as Record<string, unknown>).oneOf))
+					.map(([name]) => name)
+				: [];
+			normalized[key] = child.filter((name) => typeof name !== "string" || !excluded.includes(name));
+		} else {
+			normalized[key] = normalizeFunctionSchema(child);
+		}
+	}
+	return normalized;
+}
+
+/** Convert pi tool declarations into GigaChat `functions` entries. */
+export function buildFunctions(tools: readonly Tool[]): GigaChatFunctionDescription[] {
+	return tools.map((tool) => ({
+		name: tool.name,
+		...(tool.description ? { description: tool.description } : {}),
+		parameters: normalizeFunctionSchema(tool.parameters),
+	}));
+}
+
+export interface BuildRequestOptions {
+	model: string;
+	systemPrompt: string;
+	messages: readonly Message[];
+	tools: readonly Tool[];
+	maxTokens?: number;
+	temperature?: number;
+	toolChoice?: "auto" | "none";
+	stream: boolean;
+	samplingParams?: Record<string, unknown>;
+}
+
+/** Assemble the JSON body for `POST /chat/completions`. */
+export function buildRequest(options: BuildRequestOptions): GigaChatRequest {
+	const functions = options.tools.length > 0 ? buildFunctions(options.tools) : undefined;
+	const request: GigaChatRequest = {
+		model: options.model,
+		messages: buildMessages({ systemPrompt: options.systemPrompt, messages: options.messages }),
+		stream: options.stream,
+		update_interval: 0,
+	};
+
+	if (functions) {
+		request.functions = functions;
+		request.function_call = options.toolChoice === "none" ? "none" : "auto";
+	}
+	if (typeof options.maxTokens === "number" && options.maxTokens > 0) {
+		request.max_tokens = options.maxTokens;
+	}
+	if (typeof options.temperature === "number") {
+		request.temperature = options.temperature;
+	}
+	if (options.samplingParams) {
+		Object.assign(request, options.samplingParams);
+	}
+
+	return request;
+}
+
+/**
+ * Yield the payload of every server-sent event. Handles events split across
+ * network chunks and both LF and CRLF line endings.
+ */
+export async function* iterateSseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+	const dataLines: string[] = [];
+	let buffer = "";
+
+	const flush = (): string | undefined => {
+		if (dataLines.length === 0) return undefined;
+		const payload = dataLines.join("\n");
+		dataLines.length = 0;
+		return payload;
+	};
+
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+
+			let newline = buffer.indexOf("\n");
+			while (newline >= 0) {
+				const rawLine = buffer.slice(0, newline);
+				buffer = buffer.slice(newline + 1);
+				const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+
+				if (line.length === 0) {
+					const payload = flush();
+					if (payload !== undefined) yield payload;
+				} else if (line.startsWith("data:")) {
+					const value_ = line.slice(5);
+					dataLines.push(value_.startsWith(" ") ? value_.slice(1) : value_);
+				}
+
+				newline = buffer.indexOf("\n");
+			}
+		}
+
+		buffer += decoder.decode();
+		const tail = buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer;
+		if (tail.startsWith("data:")) {
+			const value_ = tail.slice(5);
+			dataLines.push(value_.startsWith(" ") ? value_.slice(1) : value_);
+		}
+		const payload = flush();
+		if (payload !== undefined) yield payload;
+	} finally {
+		reader.releaseLock();
+	}
+}
+
+/** Map a GigaChat finish reason onto pi's stop reasons. */
+export function mapFinishReason(reason: string): {
+	stopReason: "stop" | "length" | "toolUse" | "error";
+	errorMessage?: string;
+} {
+	switch (reason) {
+		case "stop":
+			return { stopReason: "stop" };
+		case "length":
+			return { stopReason: "length" };
+		case "function_call":
+			return { stopReason: "toolUse" };
+		case "function_call_error":
+			return {
+				stopReason: "error",
+				errorMessage: "GigaChat produced invalid arguments for a function call.",
+			};
+		case "blacklist":
+		case "request_blacklist":
+		case "request_whitelist":
+		case "request_filter":
+		case "response_blacklist":
+			return {
+				stopReason: "error",
+				errorMessage: `GigaChat refused the request or response (finish_reason: ${reason}).`,
+			};
+		default:
+			return { stopReason: "stop" };
+	}
+}
+
+/**
+ * GigaChat reports context overflow in Russian. Normalize that wording so pi's
+ * overflow detection can recognize it and trigger compaction.
+ */
+export function normalizeOverflowMessage(message: string): string {
+	if (/context[_ ]length[_ ]exceeded/i.test(message)) return message;
+	if (/(контекст|context)/i.test(message) && /(превыш|превышен|exceed|too long|too large)/i.test(message)) {
+		return `context_length_exceeded: ${message}`;
+	}
+	return message;
+}

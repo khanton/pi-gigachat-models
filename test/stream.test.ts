@@ -189,6 +189,18 @@ test("falls back to empty arguments for malformed function-call JSON", async () 
 	assert.ok(toolCall.argumentsError);
 });
 
+test("normalizes primitive numeric tool arguments to an empty object", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"function_call":{"name":"read","arguments":42}},"index":0,"finish_reason":"function_call"}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	const toolCall = message.content.find((block) => block.type === "toolCall");
+	assert.ok(toolCall && toolCall.type === "toolCall");
+	assert.deepEqual(toolCall.arguments, {});
+});
+
 test("surfaces function-call finish errors as stream errors", async () => {
 	const { fetchImpl } = captureFetch(sseResponse([
 		'data: {"choices":[{"delta":{},"index":0,"finish_reason":"function_call_error"}]}\n\n',

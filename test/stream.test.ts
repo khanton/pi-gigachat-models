@@ -105,7 +105,7 @@ test("uses the requested model ID when the response omits its model", async () =
 test("handles non-SSE JSON chat responses", async () => {
 	const fetchImpl = (async () => new Response(JSON.stringify({
 		choices: [{ message: { role: "assistant", content: "proxy response" }, finish_reason: "stop" }],
-	}), { status: 200, headers: { "Content-Type": "application/json" } })) as unknown as typeof globalThis.fetch;
+	}), { status: 200, headers: { "Content-Type": "application/json; profile=text/event-stream" } })) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
 	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
 	assert.equal(message.stopReason, "stop");

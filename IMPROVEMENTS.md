@@ -53,3 +53,6 @@
 - [x] Verify `function_call_error` finish reason in stream output — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a function-call error finish reason produces an error result with the mapped message.
 - [x] Test malformed `functions_state_id` replay payloads — `src/wire.ts`, `test/wire.test.ts`. Acceptance: non-string replay IDs are ignored without throwing.
 - [x] Verify `/models` response model records without `type` remain discoverable — `src/models.ts`, `test/models.test.ts`. Acceptance: valid ID-only catalog entries are included as chat models.
+- [x] Match the exact SSE media type — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a non-SSE content type containing `text/event-stream` only in a parameter is handled as JSON.
+- [ ] Verify `onProviderStreamEvent` observes parsed chunks — `src/stream.ts`, `test/stream.test.ts`. Acceptance: callback receives each valid SSE chunk exactly once.
+- [ ] Test explicit `null` model catalog fallback — `src/models.ts`, `test/models.test.ts`. Acceptance: a null `data` payload returns the documented static catalog.

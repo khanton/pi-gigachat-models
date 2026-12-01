@@ -58,6 +58,7 @@ test("discoverModels keeps documented order and appends new chat models", async 
 		{ id: "Embeddings", type: "embedder" },
 		{ id: "GigaChat-3-Ultra", type: "chat" },
 		{ id: "GigaChat-2-Max", type: "chat" },
+		{ id: "GigaChat-2-Max:2.0.28.2", type: "chat" },
 	]);
 
 	const models = await discoverModels({

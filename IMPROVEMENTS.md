@@ -11,6 +11,6 @@
 - [x] Test malformed JSON from `/models` — `src/models.ts`, `test/models.test.ts`. Acceptance: invalid JSON rejects with a clear discovery error instead of a raw parser exception.
 - [x] Test expired-token refresh boundary — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a cached token inside the expiry safety margin is refreshed rather than reused.
 - [x] Test missing model ID entries — `src/models.ts`, `test/models.test.ts`. Acceptance: entries without string IDs are ignored while valid entries remain available.
-- [ ] Test duplicate versioned model IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: duplicate IDs after version normalization appear only once in the discovered catalog.
+- [x] Test duplicate versioned model IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: duplicate IDs after version normalization appear only once in the discovered catalog.
 - [ ] Test OAuth `expires_at` millisecond timestamps — `src/auth.ts`, `test/auth.test.ts`. Acceptance: millisecond expiry values are preserved rather than misread as seconds.
 - [ ] Verify `GIGACHAT_BASE_URL` trailing-slash normalization — `src/models.ts`, `test/models.test.ts`. Acceptance: discovery requests exactly one `/models` suffix for base URLs with trailing slashes.

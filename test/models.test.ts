@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createGigaChatProvider } from "../src/index.ts";
+import { createGigaChatProvider, default as gigachat } from "../src/index.ts";
 import { USER_AGENT } from "../src/constants.ts";
 import { KNOWN_MODELS, discoverModels, staticModels } from "../src/models.ts";
 
@@ -387,6 +387,13 @@ test("provider refresh stops when stored-model publication is declined", async (
 		publish: async () => false,
 	} as unknown as Parameters<typeof refreshModels>[0]);
 	assert.equal(fetchCalls, 0);
+});
+
+test("default extension registers the GigaChat provider", () => {
+	let registered: unknown;
+	gigachat({ registerProvider: (provider: unknown) => { registered = provider; } } as unknown as Parameters<typeof gigachat>[0]);
+	assert.ok(registered);
+	assert.equal((registered as { id: string }).id, "gigachat");
 });
 
 test("createGigaChatProvider registers auth, models and the chat implementation", () => {

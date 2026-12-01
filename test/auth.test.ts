@@ -129,6 +129,20 @@ test("requestAccessToken reports rejected keys with actionable hints", async () 
 	);
 });
 
+test("getAccessToken retries after a failed in-flight exchange", async () => {
+	clearTokenCache();
+	let calls = 0;
+	const fetchImpl = (async () => {
+		calls += 1;
+		if (calls === 1) throw new Error("temporary network failure");
+		return jsonResponse({ access_token: "retried-token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+	}) as unknown as typeof globalThis.fetch;
+	const options = { authorizationKey: "retry-key", scope: "GIGACHAT_API_PERS" as const, authUrl: AUTH_URL, fetchImpl };
+	await assert.rejects(getAccessToken(options), /temporary network failure/);
+	assert.equal((await getAccessToken(options)).accessToken, "retried-token");
+	assert.equal(calls, 2);
+});
+
 test("getAccessToken caches tokens and deduplicates concurrent requests", async () => {
 	clearTokenCache();
 	let calls = 0;

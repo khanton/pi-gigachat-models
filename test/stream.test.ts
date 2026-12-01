@@ -307,6 +307,18 @@ test("adds the Russian Trusted CA hint for TLS failures", async () => {
 	assert.match(message.errorMessage ?? "", /GIGACHAT_CA_BUNDLE/);
 });
 
+test("ignores malformed choices and continues streaming", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":"unexpected"}\n\n',
+		'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "stop");
+	assert.deepEqual(message.content, [{ type: "text", text: "ok" }]);
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

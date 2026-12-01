@@ -98,6 +98,19 @@ test("requestAccessToken sends the documented headers and parses seconds", async
 	assert.match(captured?.body ?? "", /scope=GIGACHAT_API_PERS/);
 });
 
+test("requestAccessToken generates a unique RqUID for every exchange", async () => {
+	const requestIds: string[] = [];
+	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+		requestIds.push(new Headers(init?.headers).get("rquid") ?? "");
+		return jsonResponse({ access_token: "token" });
+	}) as unknown as typeof globalThis.fetch;
+	const options = { authorizationKey: "auth-key", scope: "GIGACHAT_API_PERS" as const, authUrl: AUTH_URL, fetchImpl };
+	await requestAccessToken(options);
+	await requestAccessToken(options);
+	assert.match(requestIds[0] ?? "", /^[0-9a-f-]{36}$/);
+	assert.notEqual(requestIds[0], requestIds[1]);
+});
+
 test("requestAccessToken uses the documented fallback token lifetime", async () => {
 	clearTokenCache();
 	const before = Date.now();

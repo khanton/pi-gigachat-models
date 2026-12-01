@@ -209,6 +209,19 @@ test("reports aborted requests", async () => {
 	assert.equal(message.stopReason, "aborted");
 });
 
+test("retains usage from chunks without choices", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"usage":{"prompt_tokens":8,"completion_tokens":3,"total_tokens":11}}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "stop");
+	assert.equal(message.usage.input, 8);
+	assert.equal(message.usage.output, 3);
+	assert.deepEqual(message.content, []);
+});
+
 test("normalizes trailing slashes in chat completion URLs", async () => {
 	let requestedUrl = "";
 	const fetchImpl = (async (url: string | URL | Request) => {

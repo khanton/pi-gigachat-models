@@ -36,5 +36,5 @@
 - [x] Test malformed JSON fallback response errors — `src/stream.ts`, `test/stream.test.ts`. Acceptance: non-SSE invalid JSON produces a stable, actionable stream error.
 - [x] Verify `normalizeFunctionSchema` leaves boolean schemas unchanged — `src/wire.ts`, `test/wire.test.ts`. Acceptance: `true` and `false` schema values survive normalization.
 - [x] Detect SSE content types case-insensitively — `src/stream.ts`, `test/stream.test.ts`. Acceptance: mixed-case `Text/Event-Stream` is parsed as SSE and streams text correctly.
-- [ ] Verify chunk usage without `choices` is retained — `src/stream.ts`, `test/stream.test.ts`. Acceptance: usage-only chunks update final token usage while emitting no content.
+- [x] Verify chunk usage without `choices` is retained — `src/stream.ts`, `test/stream.test.ts`. Acceptance: usage-only chunks update final token usage while emitting no content.
 - [ ] Test discovery model names with whitespace — `src/models.ts`, `test/models.test.ts`. Acceptance: normalized IDs are trimmed before lookup and model creation.

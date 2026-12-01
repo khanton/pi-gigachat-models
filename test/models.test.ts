@@ -389,6 +389,31 @@ test("provider refresh stops when stored-model publication is declined", async (
 	assert.equal(fetchCalls, 0);
 });
 
+test("provider refresh publishes stored models before network refresh", async () => {
+	const events: string[] = [];
+	const fetchImpl = (async (url: string | URL | Request) => {
+		events.push(String(url).includes("/oauth") ? "oauth" : "models");
+		return String(url).includes("/oauth")
+			? jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 })
+			: jsonResponse({ data: [{ id: "GigaChat-2-Max", type: "chat" }] });
+	}) as unknown as typeof globalThis.fetch;
+	const provider = createGigaChatProvider({ baseUrl: BASE_URL, authUrl: AUTH_URL, fetchImpl });
+	const refreshModels = provider.refreshModels;
+	assert.ok(refreshModels);
+	await refreshModels({
+		stored: { models: [] },
+		allowNetwork: true,
+		signal: new AbortController().signal,
+		credential: { type: "api_key", key: "provider-restore-key" },
+		publish: async (event: { persist?: unknown; update?: () => void }) => {
+			events.push(event.persist ? "refresh-publish" : "restore-publish");
+			event.update?.();
+			return true;
+		},
+	} as unknown as Parameters<typeof refreshModels>[0]);
+	assert.deepEqual(events, ["restore-publish", "oauth", "models", "refresh-publish"]);
+});
+
 test("provider refresh skips network access when disabled", async () => {
 	let fetchCalls = 0;
 	const provider = createGigaChatProvider({

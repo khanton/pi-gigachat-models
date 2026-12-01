@@ -56,7 +56,7 @@
 - [x] Verify `getAllModels` includes dynamically discovered entries — `src/index.ts`, `test/models.test.ts`. Acceptance: the all-model list includes registered static and refreshed models.
 - [x] Verify default extension registers the provider — `src/index.ts`, `test/models.test.ts`. Acceptance: invoking the default extension calls `registerProvider` once with GigaChat.
 - [x] Test provider refresh when network access is disabled — `src/index.ts`, `test/models.test.ts`. Acceptance: refresh returns without fetch when `allowNetwork` is false.
-- [ ] Verify stored provider models restore before network refresh — `src/index.ts`, `test/models.test.ts`. Acceptance: stored models are published before any network fetch.
+- [x] Verify stored provider models restore before network refresh — `src/index.ts`, `test/models.test.ts`. Acceptance: stored models are published before any network fetch.
 - [x] Verify `function_call_error` finish reason in stream output — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a function-call error finish reason produces an error result with the mapped message.
 - [x] Test malformed `functions_state_id` replay payloads — `src/wire.ts`, `test/wire.test.ts`. Acceptance: non-string replay IDs are ignored without throwing.
 - [x] Verify `/models` response model records without `type` remain discoverable — `src/models.ts`, `test/models.test.ts`. Acceptance: valid ID-only catalog entries are included as chat models.

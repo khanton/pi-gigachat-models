@@ -253,6 +253,27 @@ test("discoverModels reports HTTP failures from the models endpoint", async () =
 	);
 });
 
+test("discoverModels propagates aborts during the models request", async () => {
+	const controller = new AbortController();
+	const fetchImpl = (async (url: string | URL | Request) => {
+		if (String(url).includes("/oauth")) {
+			return jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		}
+		controller.abort();
+		throw controller.signal.reason;
+	}) as unknown as typeof globalThis.fetch;
+	await assert.rejects(
+		discoverModels({
+			credential: { type: "api_key", key: "auth-key-abort-during-models" },
+			baseUrl: BASE_URL,
+			authUrl: AUTH_URL,
+			fetchImpl,
+			signal: controller.signal,
+		}),
+		{ name: "AbortError" },
+	);
+});
+
 test("discoverModels reports malformed JSON from the models endpoint", async () => {
 	const fetchImpl = (async (url: string | URL | Request) =>
 		String(url).includes("/oauth")

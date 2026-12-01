@@ -156,6 +156,7 @@ Not supported yet:
 npm install        # host packages are peers, installed as dev dependencies
 npm run typecheck  # strict TypeScript check, no emit
 npm test           # node --test, no network access required
+npm run coverage   # node's built-in coverage report for the test suite
 npm run lint       # ESLint on src/ and test/
 ```
 

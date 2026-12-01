@@ -9,5 +9,5 @@
 - [x] Cover OAuth response missing access token — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a successful response without a non-empty token rejects with an actionable error.
 - [x] Verify `buildModel` output limit metadata — `src/models.ts`, `test/models.test.ts`. Acceptance: every known static model exposes its documented token/output metadata.
 - [x] Test malformed JSON from `/models` — `src/models.ts`, `test/models.test.ts`. Acceptance: invalid JSON rejects with a clear discovery error instead of a raw parser exception.
-- [ ] Test expired-token refresh boundary — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a cached token inside the expiry safety margin is refreshed rather than reused.
+- [x] Test expired-token refresh boundary — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a cached token inside the expiry safety margin is refreshed rather than reused.
 - [ ] Test missing model ID entries — `src/models.ts`, `test/models.test.ts`. Acceptance: entries without string IDs are ignored while valid entries remain available.

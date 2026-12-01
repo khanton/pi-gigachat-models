@@ -133,6 +133,22 @@ test("getAccessToken caches tokens and deduplicates concurrent requests", async 
 	assert.equal(third.accessToken, "cached");
 	assert.equal(calls, 1);
 });
+test("getAccessToken refreshes a token inside the expiry safety margin", async () => {
+	clearTokenCache();
+	let calls = 0;
+	const fetchImpl = (async () => {
+		calls += 1;
+		return jsonResponse({ access_token: `token-${calls}`, expires_at: Math.floor(Date.now() / 1000) + 30 });
+	}) as unknown as typeof globalThis.fetch;
+	const options = { authorizationKey: "near-expiry", scope: "GIGACHAT_API_PERS" as const, authUrl: AUTH_URL, fetchImpl };
+
+	const first = await getAccessToken(options);
+	const second = await getAccessToken(options);
+	assert.equal(first.accessToken, "token-1");
+	assert.equal(second.accessToken, "token-2");
+	assert.equal(calls, 2);
+});
+
 test("login prompts for the scope and key, then stores them", async () => {
 	clearTokenCache();
 	const auth = createGigaChatAuth({

@@ -76,8 +76,8 @@ export function clearTokenCache(): void {
  */
 export function normalizeAuthorizationKey(raw: string): string {
 	let value = raw.trim();
-	value = value.replace(/^basic\s+/i, "");
 	value = value.replace(/^authorization:\s*/i, "");
+	value = value.replace(/^(?:basic|bearer)\s+/i, "");
 	value = value.trim();
 	if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
 		value = value.slice(1, -1).trim();

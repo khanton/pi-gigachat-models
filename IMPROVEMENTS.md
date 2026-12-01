@@ -74,3 +74,6 @@
 - [x] Bound raw OAuth error body detail length — `src/auth.ts`, `test/auth.test.ts`. Acceptance: non-JSON OAuth error details are capped at 2,000 characters.
 - [x] Test discovery model catalog entries with empty string IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: empty IDs are ignored without preventing other valid entries.
 - [x] Verify `withGigaChatTrust` preserves custom dispatcher options — `src/tls.ts`, `test/tls.test.ts`. Acceptance: unrelated request fields survive dispatcher attachment.
+- [x] Normalize prefixed OAuth Authorization values correctly — `src/auth.ts`, `test/auth.test.ts`. Acceptance: `Authorization: Basic …` and stray `Bearer …` inputs normalize to the bare key.
+- [ ] Verify `normalizeAuthorizationKey` handles inner quotes with prefixes — `src/auth.ts`, `test/auth.test.ts`. Acceptance: quoted `Basic …` values normalize without retaining wrappers or prefix.
+- [ ] Test malformed JSON OAuth body errors stay actionable — `src/auth.ts`, `test/auth.test.ts`. Acceptance: invalid OAuth JSON triggers the clear non-JSON response message.

@@ -32,6 +32,8 @@ test("extractErrorMessage caps raw error details at 2,000 characters", () => {
 test("normalizeAuthorizationKey accepts console values and header forms", () => {
 	assert.equal(normalizeAuthorizationKey("  MDEyMzQ1Njc4OTBhYmNkZWY=  "), "MDEyMzQ1Njc4OTBhYmNkZWY=");
 	assert.equal(normalizeAuthorizationKey("Basic MDEyMzQ1Njc4OTBhYmNkZWY="), "MDEyMzQ1Njc4OTBhYmNkZWY=");
+	assert.equal(normalizeAuthorizationKey("Authorization: Basic MDEyMzQ1Njc4OTBhYmNkZWY="), "MDEyMzQ1Njc4OTBhYmNkZWY=");
+	assert.equal(normalizeAuthorizationKey("Bearer MDEyMzQ1Njc4OTBhYmNkZWY="), "MDEyMzQ1Njc4OTBhYmNkZWY=");
 	assert.equal(normalizeAuthorizationKey('"MDEyMzQ1Njc4OTBhYmNkZWY="'), "MDEyMzQ1Njc4OTBhYmNkZWY=");
 });
 

@@ -22,4 +22,4 @@
 - [x] Test transport errors during `/models` discovery — `src/models.ts`, `test/models.test.ts`. Acceptance: network rejection propagates without being mistaken for an empty catalog.
 - [x] Verify OAuth token cache separates API scopes — `src/auth.ts`, `test/auth.test.ts`. Acceptance: requesting the same key under two scopes makes separate token requests and returns each scope's token.
 - [x] Test discovery abort before the models fetch — `src/models.ts`, `test/models.test.ts`. Acceptance: an aborted signal prevents the `/models` request from being sent.
-- [ ] Verify `normalizeFunctionSchema` handles nullable-only unions — `src/wire.ts`, `test/wire.test.ts`. Acceptance: schema unions with no non-null branch normalize deterministically without throwing.
+- [x] Verify `normalizeFunctionSchema` handles nullable-only unions — `src/wire.ts`, `test/wire.test.ts`. Acceptance: schema unions with no non-null branch normalize deterministically without throwing.

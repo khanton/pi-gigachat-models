@@ -72,6 +72,22 @@ test("buildFunctions normalizes nested oneOf unions recursively", () => {
 	});
 });
 
+test("buildFunctions normalizes nullable-only schema unions deterministically", () => {
+	const tool = {
+		...TOOL,
+		parameters: {
+			type: "object",
+			properties: {
+				value: { oneOf: [{ type: "null" }] },
+			},
+		},
+	} as Tool;
+	assert.deepEqual(buildFunctions([tool])[0]?.parameters, {
+		type: "object",
+		properties: { value: {} },
+	});
+});
+
 test("buildMessages puts the prompt first and drops later system messages", () => {
 	const messages = buildMessages({
 		systemPrompt: "You are a helpful assistant.",

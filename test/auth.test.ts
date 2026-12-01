@@ -27,6 +27,7 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 
 test("extractErrorMessage caps raw error details at 2,000 characters", () => {
 	assert.equal(extractErrorMessage("x".repeat(2_500))?.length, 2_000);
+	assert.equal(extractErrorMessage('{"error":{"message":42}}'), '{"error":{"message":42}}');
 });
 
 test("normalizeAuthorizationKey accepts console values and header forms", () => {

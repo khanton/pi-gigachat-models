@@ -1,0 +1,471 @@
+/**
+ * GigaChat chat streaming.
+ *
+ * Implements pi's `streamSimple` contract for the `gigachat-chat` API:
+ * normalize the transcript, POST to `/chat/completions` with `stream: true`,
+ * turn the server-sent events into pi assistant-message events, and report
+ * usage, tool calls and failures.
+ */
+
+import {
+	type Api,
+	type AssistantMessage,
+	type AssistantMessageEventStream,
+	type Model,
+	calculateCost,
+	collapseSystemMessages,
+	createAssistantMessageEventStream,
+	getCurrentSystemPrompt,
+	getCurrentTools,
+	parseToolCallArguments,
+	type SimpleStreamOptions,
+	type JsonObject,
+	type TextContent,
+	type ToolCall,
+	type TranscriptContext,
+	type Usage,
+} from "@earendil-works/pi-ai";
+
+/**
+ * Обновляет строку статуса (и fancy footer, если он активен) с процентами использования токенов.
+ * - maxTokens берётся из model.maxTokens; если не задан — 0 (проценты не показываются).
+ * - Работает и без fancy footer: обновляет обычный статус через onResponse.
+ */
+function updateTokenUsageStatus(
+	model: Model<Api>,
+	usage: Usage,
+	maxTokens: number,
+	onResponse?: (response: { status: number; headers: Record<string, string> }, model: Model<Api>) => void,
+): void {
+	const input = usage.input ?? 0;
+	const output = usage.output ?? 0;
+	const total = usage.totalTokens ?? input + output;
+
+	// Если есть fancy footer — обновляем его
+	const hasFancy = typeof (globalThis as any).pi !== 'undefined' && typeof (globalThis as any).pi.fancyFooter === 'object';
+	if (hasFancy && maxTokens > 0) {
+		const inputPct = Math.min(100, Math.floor((input / maxTokens) * 100));
+		const outputPct = Math.min(100, Math.floor((output / maxTokens) * 100));
+		const totalPct = Math.min(100, Math.floor((total / maxTokens) * 100));
+		const footerText = `Tokens: ${inputPct}% in / ${outputPct}% out / ${totalPct}% total`;
+		try {
+			// @ts-ignore — pi.fancyFooter может быть без типов
+			(globalThis as any).pi.fancyFooter.setLeft?.(footerText);
+		} catch {
+			// ignore
+		}
+	}
+
+	// Обычный статус через onResponse
+	if (onResponse) {
+		const statusText = maxTokens > 0
+			? `Tokens: ${input} in (${Math.min(100, Math.floor((input / maxTokens) * 100))}%) / ${output} out (${Math.min(100, Math.floor((output / maxTokens) * 100))}%) / ${total} total (${Math.min(100, Math.floor((total / maxTokens) * 100))}%)`
+			: `Tokens: ${input} in / ${output} out / ${total} total`;
+		onResponse({ status: 200, headers: { 'x-token-usage': statusText } }, model);
+	}
+}
+
+import { ENV, USER_AGENT } from "./constants.ts";
+import { extractErrorMessage } from "./auth.ts";
+import { isTlsTrustError, withGigaChatTrust } from "./tls.ts";
+import {
+	type GigaChatChunk,
+	type GigaChatFunctionCallDelta,
+	buildRequest,
+	encodeToolSignature,
+	iterateSseData,
+	mapFinishReason,
+	normalizeOverflowMessage,
+} from "./wire.ts";
+
+function emptyUsage(): Usage {
+	return {
+		input: 0,
+		output: 0,
+		cacheRead: 0,
+		cacheWrite: 0,
+		totalTokens: 0,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+	};
+}
+
+function createAssistantMessage(model: Model<Api>): AssistantMessage {
+	return {
+		role: "assistant",
+		content: [],
+		api: model.api,
+		provider: model.provider,
+		model: model.id,
+		usage: emptyUsage(),
+		stopReason: "pending",
+		timestamp: Date.now(),
+	};
+}
+
+function requestHeaders(apiKey: string, overrides: SimpleStreamOptions["headers"]): Record<string, string> {
+	const headers: Record<string, string> = {
+		"Content-Type": "application/json",
+		Accept: "text/event-stream",
+		"Cache-Control": "no-store",
+		"User-Agent": USER_AGENT,
+		Authorization: `Bearer ${apiKey}`,
+	};
+	for (const [name, value] of Object.entries(overrides ?? {})) {
+		if (value === null) {
+			delete headers[name];
+		} else {
+			headers[name] = value;
+		}
+	}
+	return headers;
+}
+
+function recordHeaders(headers: Headers): Record<string, string> {
+	const record: Record<string, string> = {};
+	headers.forEach((value, name) => {
+		record[name] = value;
+	});
+	return record;
+}
+
+async function describeHttpError(response: Response): Promise<string> {
+	let body = "";
+	try {
+		body = await response.text();
+	} catch {
+		// Ignore body read failures; the status still explains the problem.
+	}
+	const detail = extractErrorMessage(body);
+	const status = `${response.status} ${response.statusText || ""}`.trim();
+
+	if (response.status === 401 || response.status === 403) {
+		return `GigaChat rejected the access token (${status})${
+			detail ? `: ${detail}` : ""
+		}. The token may have expired; run /login gigachat again or set ${ENV.credentials}.`;
+	}
+	if (response.status === 429) {
+		return `Too many requests to GigaChat (${status})${detail ? `: ${detail}` : ""}`;
+	}
+	if (response.status === 413) {
+		return `GigaChat request is too large (413)${detail ? `: ${detail}` : ""}`;
+	}
+	return normalizeOverflowMessage(`GigaChat request failed (${status})${detail ? `: ${detail}` : ""}`);
+}
+
+function applyUsage(model: Model<Api>, output: AssistantMessage, usage: NonNullable<GigaChatChunk["usage"]>): void {
+	const input = usage.prompt_tokens ?? 0;
+	const outputTokens = usage.completion_tokens ?? 0;
+	const cacheRead = usage.precached_prompt_tokens ?? 0;
+	const totalTokens = usage.total_tokens ?? input + outputTokens;
+	const next: Usage = {
+		input,
+		output: outputTokens,
+		cacheRead,
+		cacheWrite: 0,
+		totalTokens,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+	};
+	next.cost = calculateCost(model, next);
+	output.usage = next;
+
+	// Обновляем статус с процентами использования токенов
+	const maxTokens = typeof model.maxTokens === 'number' && model.maxTokens > 0 ? model.maxTokens : 0;
+	updateTokenUsageStatus(model, next, maxTokens);
+}
+
+interface PendingToolCall {
+	block: ToolCall;
+	name: string;
+	argumentsText: string;
+	argumentsObject?: Record<string, unknown>;
+	functionsStateId?: string;
+	started: boolean;
+}
+
+function toArgumentsObject(value: unknown): Record<string, unknown> | undefined {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+	return value as Record<string, unknown>;
+}
+
+/** One GigaChat stream handler; shared by SSE events and the JSON fallback. */
+function createChunkHandler(state: {
+	model: Model<Api>;
+	output: AssistantMessage;
+	stream: AssistantMessageEventStream;
+}) {
+	const { model, output, stream } = state;
+	const blocks = output.content;
+	let textBlock: TextContent | undefined;
+	let pendingToolCall: PendingToolCall | undefined;
+	let sawFinishReason = false;
+
+	const contentIndex = (block: AssistantMessage["content"][number]): number => blocks.indexOf(block);
+
+	const ensureTextBlock = (): TextContent => {
+		if (!textBlock) {
+			textBlock = { type: "text", text: "" };
+			blocks.push(textBlock);
+			stream.push({ type: "text_start", contentIndex: contentIndex(textBlock), partial: output });
+		}
+		return textBlock;
+	};
+
+	const ensureToolCall = (delta: GigaChatFunctionCallDelta, functionsStateId?: string): PendingToolCall => {
+		if (!pendingToolCall) {
+			const block: ToolCall = {
+				type: "toolCall",
+				id: `gigachat-call-${crypto.randomUUID()}`,
+				name: delta.name ?? "",
+				arguments: {},
+			};
+			pendingToolCall = { block, name: delta.name ?? "", argumentsText: "", started: false, functionsStateId };
+			blocks.push(block);
+		}
+		const pending = pendingToolCall;
+		if (delta.name) pending.name = delta.name;
+		if (functionsStateId) pending.functionsStateId = functionsStateId;
+		if (delta.arguments !== undefined) {
+			const asObject = toArgumentsObject(delta.arguments);
+			if (asObject) {
+				pending.argumentsObject = asObject;
+				pending.argumentsText = JSON.stringify(asObject);
+			} else if (typeof delta.arguments === "string") {
+				pending.argumentsText += delta.arguments;
+			}
+		}
+		pending.block.name = pending.name;
+		if (!pending.started) {
+			pending.started = true;
+			stream.push({ type: "toolcall_start", contentIndex: contentIndex(pending.block), partial: output });
+		}
+		return pending;
+	};
+
+	const finishToolCall = (): void => {
+		if (!pendingToolCall) return;
+		const pending = pendingToolCall;
+		pendingToolCall = undefined;
+
+		let argumentsValue: JsonObject | undefined = pending.argumentsObject as JsonObject | undefined;
+		let argumentsText = pending.argumentsText;
+		if (!argumentsValue) {
+			const parsed = parseToolCallArguments(argumentsText.length > 0 ? argumentsText : "{}");
+			argumentsValue = parsed.arguments;
+			if (parsed.argumentsError) pending.block.argumentsError = parsed.argumentsError;
+			argumentsText = JSON.stringify(argumentsValue);
+		}
+		pending.block.arguments = argumentsValue;
+		if (pending.functionsStateId) {
+			pending.block.thoughtSignature = encodeToolSignature(pending.functionsStateId);
+		}
+		stream.push({
+			type: "toolcall_delta",
+			contentIndex: contentIndex(pending.block),
+			delta: argumentsText,
+			partial: output,
+		});
+		stream.push({
+			type: "toolcall_end",
+			contentIndex: contentIndex(pending.block),
+			toolCall: pending.block,
+			partial: output,
+		});
+	};
+
+	const finishText = (): void => {
+		if (!textBlock) return;
+		stream.push({
+			type: "text_end",
+			contentIndex: contentIndex(textBlock),
+			content: textBlock.text,
+			partial: output,
+		});
+		textBlock = undefined;
+	};
+
+	return {
+		/** Feed one parsed GigaChat response fragment. */
+		handle(chunk: GigaChatChunk): void {
+			if (typeof chunk.model === "string" && chunk.model.length > 0 && chunk.model !== model.id) {
+				output.responseModel ??= chunk.model;
+			}
+			if (chunk.usage) applyUsage(model, output, chunk.usage);
+
+			const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
+			if (!choice) return;
+
+			if (choice.finish_reason) {
+				output.rawStopReason = choice.finish_reason;
+				const mapped = mapFinishReason(choice.finish_reason);
+				output.stopReason = mapped.stopReason;
+				if (mapped.errorMessage) output.errorMessage = mapped.errorMessage;
+				sawFinishReason = true;
+			}
+
+			const payload = choice.delta ?? choice.message;
+			if (payload) {
+				if (typeof payload.content === "string" && payload.content.length > 0) {
+					const block = ensureTextBlock();
+					block.text += payload.content;
+					stream.push({
+						type: "text_delta",
+						contentIndex: contentIndex(block),
+						delta: payload.content,
+						partial: output,
+					});
+				}
+				if (payload.function_call) {
+					finishText();
+					ensureToolCall(payload.function_call, payload.functions_state_id);
+				}
+			}
+
+			if (choice.finish_reason) finishToolCall();
+		},
+		finalize(): void {
+			finishToolCall();
+			finishText();
+			const hasToolCall = blocks.some((block) => block.type === "toolCall");
+			if (!sawFinishReason || output.stopReason === "pending") {
+				output.stopReason = hasToolCall ? "toolUse" : "stop";
+			}
+		},
+	};
+}
+
+function normalizeError(error: unknown, aborted: boolean): string {
+	if (aborted) return "Request was aborted";
+	if (error instanceof Error && error.name === "TimeoutError") return "GigaChat request timed out";
+	const message = error instanceof Error ? error.message : String(error);
+	return normalizeOverflowMessage(message);
+}
+
+/** Combine the caller's abort signal with the optional request timeout. */
+function requestSignal(options: SimpleStreamOptions | undefined): AbortSignal | undefined {
+	const signal = options?.signal;
+	const timeoutMs = options?.timeoutMs;
+	if (!timeoutMs || timeoutMs <= 0) return signal;
+	const timeout = AbortSignal.timeout(timeoutMs);
+	return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+/** Stream a GigaChat chat completion. Satisfies pi's `ProviderStreams.stream`/`streamSimple`. */
+export function streamGigaChat(
+	model: Model<Api>,
+	context: TranscriptContext,
+	options?: SimpleStreamOptions,
+): AssistantMessageEventStream {
+	const stream = createAssistantMessageEventStream();
+
+	void (async () => {
+		const output = createAssistantMessage(model);
+
+		try {
+			const apiKey = options?.apiKey;
+			if (!apiKey) {
+				throw new Error("GigaChat access token is missing. Run /login gigachat or set GIGACHAT_CREDENTIALS.");
+			}
+
+			const collapsed = collapseSystemMessages(context);
+			const systemPrompt = getCurrentSystemPrompt(context.messages);
+			const tools = getCurrentTools(context.messages);
+
+			const basePayload = buildRequest({
+				model: model.id,
+				systemPrompt,
+				messages: collapsed.messages,
+				tools,
+				maxTokens: options?.maxTokens ?? model.maxTokens,
+				temperature: options?.temperature,
+				toolChoice: options?.toolChoice,
+				samplingParams: options?.samplingParams,
+				stream: true,
+			});
+
+			const replaced = await options?.onPayload?.(basePayload, model);
+			const payload = replaced === undefined ? basePayload : replaced;
+
+			const fetchImpl = options?.fetch ?? globalThis.fetch;
+			const url = `${model.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+			const signal = requestSignal(options);
+			let response: Response;
+			try {
+				response = await fetchImpl(
+					url,
+					withGigaChatTrust({
+						method: "POST",
+						headers: requestHeaders(apiKey, options?.headers),
+						body: JSON.stringify(payload),
+						...(signal ? { signal } : {}),
+					}),
+				);
+			} catch (error) {
+				if (isTlsTrustError(error)) {
+					throw new Error(
+						`GigaChat request failed during the TLS handshake (${url}). The endpoint uses the Russian Trusted CA; this provider ships it in certs/. If the file is missing, reinstall the package or point ${ENV.caBundle} at a copy of the certificate.`,
+						{ cause: error },
+					);
+				}
+				throw error;
+			}
+
+			await options?.onResponse?.({ status: response.status, headers: recordHeaders(response.headers) }, model);
+
+			if (!response.ok) throw new Error(await describeHttpError(response));
+			if (!response.body) throw new Error("GigaChat returned an empty response body.");
+
+			stream.push({ type: "start", partial: output });
+
+			const handler = createChunkHandler({ model, output, stream });
+			const contentType = response.headers.get("content-type") ?? "";
+
+			if (contentType.includes("text/event-stream")) {
+				for await (const data of iterateSseData(response.body)) {
+					if (data === "[DONE]") break;
+					let chunk: GigaChatChunk;
+					try {
+						chunk = JSON.parse(data) as GigaChatChunk;
+					} catch {
+						continue; // Ignore malformed keep-alive or truncated fragments.
+					}
+					await options?.onProviderStreamEvent?.(chunk, model);
+					handler.handle(chunk);
+				}
+			} else {
+				// Some proxies answer with a single JSON document even when streaming was requested.
+				const body = await response.text();
+				const chunk = JSON.parse(body) as GigaChatChunk;
+				await options?.onProviderStreamEvent?.(chunk, model);
+				handler.handle(chunk);
+			}
+
+			options?.signal?.throwIfAborted();
+			handler.finalize();
+
+			if (output.stopReason === "error") {
+				throw new Error(output.errorMessage ?? "GigaChat returned an error stop reason.");
+			}
+
+			stream.push({
+				type: "done",
+				reason: output.stopReason === "length" || output.stopReason === "toolUse" ? output.stopReason : "stop",
+				message: output,
+			});
+			stream.end();
+		} catch (error) {
+			const aborted = options?.signal?.aborted === true;
+			output.stopReason = aborted ? "aborted" : "error";
+			output.errorMessage = normalizeError(error, aborted);
+			stream.push({ type: "error", reason: output.stopReason, error: output });
+			stream.end();
+		}
+	})();
+
+	return stream;
+}
+
+/** Provider stream bundle for `createProvider({ api })`. */
+export const gigaChatStreams = {
+	stream: streamGigaChat,
+	streamSimple: streamGigaChat,
+};

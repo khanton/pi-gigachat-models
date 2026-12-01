@@ -329,6 +329,7 @@ function createChunkHandler(state: {
 			if (!sawFinishReason || output.stopReason === "pending") {
 				output.stopReason = hasToolCall ? "toolUse" : "stop";
 			}
+			output.responseModel ??= model.id;
 		},
 	};
 }

@@ -59,7 +59,7 @@
 - [x] Verify stored provider models restore before network refresh — `src/index.ts`, `test/models.test.ts`. Acceptance: stored models are published before any network fetch.
 - [x] Reject empty Authorization key in interactive login — `src/auth.ts`, `test/auth.test.ts`. Acceptance: blank input rejects before contacting OAuth.
 - [x] Test malformed error detail object values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: non-string nested messages fall back to bounded raw response text.
-- [ ] Verify `normalizeOverflowMessage` preserves non-overflow errors — `src/wire.ts`, `test/wire.test.ts`. Acceptance: unrelated error text remains unchanged.
+- [x] Verify `normalizeOverflowMessage` preserves non-overflow errors — `src/wire.ts`, `test/wire.test.ts`. Acceptance: unrelated error text remains unchanged.
 - [x] Verify `function_call_error` finish reason in stream output — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a function-call error finish reason produces an error result with the mapped message.
 - [x] Test malformed `functions_state_id` replay payloads — `src/wire.ts`, `test/wire.test.ts`. Acceptance: non-string replay IDs are ignored without throwing.
 - [x] Verify `/models` response model records without `type` remain discoverable — `src/models.ts`, `test/models.test.ts`. Acceptance: valid ID-only catalog entries are included as chat models.

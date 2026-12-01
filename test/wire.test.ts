@@ -391,6 +391,7 @@ test("normalizeOverflowMessage marks Russian overflow errors for pi", () => {
 		normalizeOverflowMessage("Превышен размер контекста модели"),
 		"context_length_exceeded: Превышен размер контекста модели",
 	);
+	assert.equal(normalizeOverflowMessage("The context is too large"), "context_length_exceeded: The context is too large");
 	assert.equal(normalizeOverflowMessage("GigaChat request failed (404)"), "GigaChat request failed (404)");
 });
 

@@ -157,6 +157,17 @@ test("discoverModels normalizes a versioned known ID without its base entry", as
 	assert.equal(models[0]?.maxTokens, 8_192);
 });
 
+test("discoverModels removes version suffix after the first colon", async () => {
+	const { fetchImpl } = catalogFetch([{ id: "Custom:preview:extra", type: "chat" }]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key-multiple-colons" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), ["Custom"]);
+});
+
 test("discoverModels trims whitespace around model IDs", async () => {
 	const { fetchImpl } = catalogFetch([{ id: "  Custom-Chat  ", type: "chat" }]);
 	const models = await discoverModels({

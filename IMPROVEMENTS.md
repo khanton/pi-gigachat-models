@@ -63,5 +63,5 @@
 - [x] Test request-header deletion with arbitrary casing — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a differently cased null override removes the default header.
 - [x] Verify `onPayload` can intentionally preserve default payload unchanged — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a void callback leaves the original request body intact.
 - [x] Verify OAuth requests generate unique RqUID values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: two independent token exchanges send distinct UUID request IDs.
-- [ ] Assert all reported model costs are zero — `src/models.ts`, `test/models.test.ts`. Acceptance: every cost dimension remains zero for each documented model.
+- [x] Assert all reported model costs are zero — `src/models.ts`, `test/models.test.ts`. Acceptance: every cost dimension remains zero for each documented model.
 - [ ] Test discovery authorization bearer formatting — `src/models.ts`, `test/models.test.ts`. Acceptance: `/models` receives exactly one `Bearer ` prefix with the resolved access token.

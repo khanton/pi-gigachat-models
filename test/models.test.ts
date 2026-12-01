@@ -48,7 +48,7 @@ test("staticModels exposes the documented catalog", () => {
 		assert.equal(model.api, "gigachat-chat");
 		assert.equal(model.baseUrl, BASE_URL);
 		assert.deepEqual(model.input, ["text"]);
-		assert.equal(model.cost.input, 0);
+		assert.deepEqual(model.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 	}
 });
 

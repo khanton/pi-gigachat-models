@@ -93,6 +93,21 @@ test("discoverModels sends the configured user agent", async () => {
 	assert.equal(modelRequestUserAgent, USER_AGENT);
 });
 
+test("discoverModels preserves first-seen order and deduplicates unknown models", async () => {
+	const { fetchImpl } = catalogFetch([
+		{ id: "Custom-B", type: "chat" },
+		{ id: "Custom-A", type: "chat" },
+		{ id: "Custom-B:2.0", type: "chat" },
+	]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key-ordering" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), ["Custom-B", "Custom-A"]);
+});
+
 test("discoverModels trims whitespace around model IDs", async () => {
 	const { fetchImpl } = catalogFetch([{ id: "  Custom-Chat  ", type: "chat" }]);
 	const models = await discoverModels({

@@ -319,6 +319,17 @@ test("ignores malformed choices and continues streaming", async () => {
 	assert.deepEqual(message.content, [{ type: "text", text: "ok" }]);
 });
 
+test("passes a timeout signal to fetch when timeoutMs is positive", async () => {
+	let receivedSignal: AbortSignal | null | undefined;
+	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+		receivedSignal = init?.signal;
+		return sseResponse(["data: [DONE]\n\n"]);
+	}) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl, timeoutMs: 1_000 }).result();
+	assert.ok(receivedSignal instanceof AbortSignal);
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

@@ -8,6 +8,7 @@ import test from "node:test";
 import {
 	clearTokenCache,
 	createGigaChatAuth,
+	extractErrorMessage,
 	getAccessToken,
 	normalizeAuthorizationKey,
 	requestAccessToken,
@@ -23,6 +24,10 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 		...init,
 	});
 }
+
+test("extractErrorMessage caps raw error details at 2,000 characters", () => {
+	assert.equal(extractErrorMessage("x".repeat(2_500))?.length, 2_000);
+});
 
 test("normalizeAuthorizationKey accepts console values and header forms", () => {
 	assert.equal(normalizeAuthorizationKey("  MDEyMzQ1Njc4OTBhYmNkZWY=  "), "MDEyMzQ1Njc4OTBhYmNkZWY=");

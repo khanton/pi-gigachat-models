@@ -23,3 +23,6 @@
 - [x] Verify OAuth token cache separates API scopes — `src/auth.ts`, `test/auth.test.ts`. Acceptance: requesting the same key under two scopes makes separate token requests and returns each scope's token.
 - [x] Test discovery abort before the models fetch — `src/models.ts`, `test/models.test.ts`. Acceptance: an aborted signal prevents the `/models` request from being sent.
 - [x] Verify `normalizeFunctionSchema` handles nullable-only unions — `src/wire.ts`, `test/wire.test.ts`. Acceptance: schema unions with no non-null branch normalize deterministically without throwing.
+- [x] Apply request header overrides case-insensitively — `src/stream.ts`, `test/stream.test.ts`. Acceptance: lower-case `authorization` replaces the default `Authorization` value without creating a duplicate header.
+- [ ] Verify OAuth request errors include server message details — `src/auth.ts`, `test/auth.test.ts`. Acceptance: nested error bodies expose the actionable message in the thrown error.
+- [ ] Test TLS error detection through multiple nested causes — `src/tls.ts`, `test/tls.test.ts`. Acceptance: a certificate error nested within three causes is recognized.

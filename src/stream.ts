@@ -113,11 +113,9 @@ function requestHeaders(apiKey: string, overrides: SimpleStreamOptions["headers"
 		Authorization: `Bearer ${apiKey}`,
 	};
 	for (const [name, value] of Object.entries(overrides ?? {})) {
-		if (value === null) {
-			delete headers[name];
-		} else {
-			headers[name] = value;
-		}
+		const existingName = Object.keys(headers).find((key) => key.toLowerCase() === name.toLowerCase());
+		if (existingName) delete headers[existingName];
+		if (value !== null) headers[name] = value;
 	}
 	return headers;
 }

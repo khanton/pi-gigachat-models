@@ -108,3 +108,6 @@
 - [x] Test malformed function arguments fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: invalid function argument JSON results in a structured tool call with empty arguments.
 - [x] Verify OAuth JSON nested detail extraction — `src/auth.ts`, `test/auth.test.ts`. Acceptance: nested error detail message appears in token failure output.
 - [x] Test function content handling of arrays — `src/wire.ts`, `test/wire.test.ts`. Acceptance: valid JSON arrays from tool output are preserved as JSON content.
+- [x] Verify fancy-footer usage status reports percentages — `src/stream.ts`, `test/stream.test.ts`. Acceptance: reported usage updates the footer with input/output/total percentages when model context is known.
+- [ ] Test malformed JSON function arguments as a primitive number — `src/stream.ts`, `test/stream.test.ts`. Acceptance: tool call arguments are safely normalized to an object.
+- [ ] Verify stream errors handle response body read failures — `src/stream.ts`, `test/stream.test.ts`. Acceptance: HTTP status remains actionable when response text throws.

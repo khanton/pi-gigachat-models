@@ -372,6 +372,26 @@ test("reports aborted requests", async () => {
 	assert.equal(message.stopReason, "aborted");
 });
 
+test("reports usage percentages through onResponse", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}],"usage":{"prompt_tokens":25000,"completion_tokens":25000,"total_tokens":50000}}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	let footerText = "";
+	const globalWithPi = globalThis as typeof globalThis & {
+		pi?: { fancyFooter?: { setLeft?: (text: string) => void } };
+	};
+	const previousPi = globalWithPi.pi;
+	globalWithPi.pi = { fancyFooter: { setLeft: (text) => { footerText = text; } } };
+	try {
+		await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	} finally {
+		globalWithPi.pi = previousPi;
+	}
+	assert.match(footerText, /^Tokens: \d+% in \/ \d+% out \/ \d+% total$/);
+});
+
 test("retains usage from chunks without choices", async () => {
 	const { fetchImpl } = captureFetch(sseResponse([
 		'data: {"usage":{"prompt_tokens":8,"completion_tokens":3,"total_tokens":11}}\n\n',

@@ -136,7 +136,8 @@ function describeTokenError(status: number, statusText: string, body: string, sc
 	const detail = extractErrorMessage(body);
 	let message = `GigaChat token request failed (${status} ${statusText || "error"})`;
 	if (detail) message += `: ${detail}`;
-	if (retryAfter) message += `. Retry after: ${retryAfter}`;
+	const retryHint = retryAfter?.replace(/[\r\n\t]+/g, " ").trim().slice(0, 200);
+	if (retryHint) message += `. Retry after: ${retryHint}`;
 	if (status === 401 || status === 403) {
 		message +=
 			". Check that the value is the Authorization key from the GigaChat API console (Base64 of client_id:client_secret), not the client secret itself";

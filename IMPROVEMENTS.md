@@ -115,5 +115,5 @@
 - [x] Verify OAuth `Retry-After` error detail is preserved — `src/auth.ts`, `test/auth.test.ts`. Acceptance: server retry guidance is included in actionable token errors.
 - [x] Test TLS bundle validation reports missing and invalid PEM files — `src/tls.ts`, `test/tls.test.ts`. Acceptance: both absent paths and readable non-PEM files are reported through `onMissing`.
 - [x] Verify a failing fancy-footer callback cannot break streaming — `src/stream.ts`, `test/stream.test.ts`. Acceptance: usage reporting still returns the completed assistant response when `setLeft` throws.
-- [ ] Test malformed OAuth `Retry-After` header values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: control characters do not leak into actionable error output.
+- [x] Test malformed OAuth `Retry-After` header values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: control characters do not leak into actionable error output.
 - [ ] Verify streaming continues when a provider event observer throws — `src/stream.ts`, `test/stream.test.ts`. Acceptance: observer exceptions do not lose valid content.

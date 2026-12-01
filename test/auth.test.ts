@@ -237,6 +237,25 @@ test("requestAccessToken includes OAuth Retry-After guidance", async () => {
 	);
 });
 
+test("sanitizes malformed OAuth Retry-After header values", async () => {
+	const response = {
+		ok: false,
+		status: 429,
+		statusText: "Too Many Requests",
+		headers: { get: () => `30\r\nInjected: yes\t` },
+		text: async () => "",
+	};
+	const fetchImpl = (async () => response) as unknown as typeof globalThis.fetch;
+	await assert.rejects(
+		requestAccessToken({ authorizationKey: "limited", scope: "GIGACHAT_API_PERS", authUrl: AUTH_URL, fetchImpl }),
+		(error: Error) => {
+			assert.match(error.message, /Retry after: 30 Injected: yes/);
+			assert.doesNotMatch(error.message, /[\r\n\t]/);
+			return true;
+		},
+	);
+});
+
 test("getAccessToken retries after a failed in-flight exchange", async () => {
 	clearTokenCache();
 	let calls = 0;

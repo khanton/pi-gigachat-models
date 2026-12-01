@@ -51,6 +51,27 @@ test("buildFunctions normalizes nullable JSON Schema types for GigaChat", () => 
 	});
 });
 
+test("buildFunctions normalizes nested oneOf unions recursively", () => {
+	const tool = {
+		...TOOL,
+		parameters: {
+			type: "object",
+			properties: {
+				settings: {
+					oneOf: [
+						{ type: "null" },
+						{ type: "object", properties: { label: { type: ["string", "null"] } } },
+					],
+				},
+			},
+		},
+	} as Tool;
+	assert.deepEqual(buildFunctions([tool])[0]?.parameters, {
+		type: "object",
+		properties: { settings: { type: "object", properties: { label: { type: "string" } } } },
+	});
+});
+
 test("buildMessages puts the prompt first and drops later system messages", () => {
 	const messages = buildMessages({
 		systemPrompt: "You are a helpful assistant.",

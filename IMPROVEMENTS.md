@@ -18,5 +18,5 @@
 - [x] Verify empty OAuth access tokens are rejected — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a blank token in an otherwise successful response rejects with the missing-token message.
 - [x] Test SSE events containing multiple `data:` lines — `src/wire.ts`, `test/wire.test.ts`. Acceptance: the parser joins consecutive data lines with a newline and preserves them as one event.
 - [x] Preserve UTF-8 characters split across SSE chunks — `src/wire.ts`, `test/wire.test.ts`. Acceptance: a multibyte character split between byte chunks is decoded intact in the yielded event.
-- [ ] Test `normalizeFunctionSchema` nested `oneOf` unions — `src/wire.ts`, `test/wire.test.ts`. Acceptance: unsupported nullable branches are removed recursively while a representable branch remains.
+- [x] Test `normalizeFunctionSchema` nested `oneOf` unions — `src/wire.ts`, `test/wire.test.ts`. Acceptance: unsupported nullable branches are removed recursively while a representable branch remains.
 - [ ] Test transport errors during `/models` discovery — `src/models.ts`, `test/models.test.ts`. Acceptance: network rejection propagates without being mistaken for an empty catalog.

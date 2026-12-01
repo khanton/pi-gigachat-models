@@ -111,6 +111,6 @@
 - [x] Verify fancy-footer usage status reports percentages — `src/stream.ts`, `test/stream.test.ts`. Acceptance: reported usage updates the footer with input/output/total percentages when model context is known.
 - [x] Test malformed JSON function arguments as a primitive number — `src/stream.ts`, `test/stream.test.ts`. Acceptance: tool call arguments are safely normalized to an object.
 - [x] Verify stream errors handle response body read failures — `src/stream.ts`, `test/stream.test.ts`. Acceptance: HTTP status remains actionable when response text throws.
-- [ ] Test discovery preserves requested model base URL — `src/models.ts`, `test/models.test.ts`. Acceptance: discovered model endpoints use the configured normalized base URL.
+- [x] Test discovery preserves requested model base URL — `src/models.ts`, `test/models.test.ts`. Acceptance: discovered model endpoints use the configured normalized base URL.
 - [ ] Verify OAuth `Retry-After` error detail is preserved — `src/auth.ts`, `test/auth.test.ts`. Acceptance: server retry guidance is included in actionable token errors.
 - [ ] Test TLS bundle validation reports unreadable files — `src/tls.ts`, `test/tls.test.ts`. Acceptance: invalid configured CA path fails with the path and actionable guidance.

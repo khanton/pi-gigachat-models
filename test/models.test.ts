@@ -74,6 +74,7 @@ test("discoverModels keeps documented order and appends new chat models", async 
 		["GigaChat-3-Ultra", "GigaChat-2-Max", "GigaChat"],
 	);
 	assert.deepEqual(urls, [AUTH_URL, `${BASE_URL}/models`]);
+	assert.equal(models[0]?.baseUrl, BASE_URL);
 	assert.equal(models[2]?.contextWindow, 128_000);
 	assert.equal(models[2]?.maxTokens, 8_192);
 	assert.deepEqual(models[2]?.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });

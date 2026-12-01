@@ -76,6 +76,17 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	assert.equal(models[2]?.contextWindow, 128_000);
 });
 
+test("discoverModels normalizes trailing slashes in the request URL", async () => {
+	const { fetchImpl, urls } = catalogFetch([{ id: "GigaChat-2-Max", type: "chat" }]);
+	await discoverModels({
+		credential: { type: "api_key", key: "auth-key-trailing-slash" },
+		baseUrl: `${BASE_URL}///`,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(urls, [AUTH_URL, `${BASE_URL}/models`]);
+});
+
 test("discoverModels ignores entries without string IDs", async () => {
 	const { fetchImpl } = catalogFetch([null, {}, { id: 42 }, { id: "GigaChat-2-Max", type: "chat" }]);
 	const models = await discoverModels({

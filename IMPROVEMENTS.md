@@ -13,4 +13,4 @@
 - [x] Test missing model ID entries — `src/models.ts`, `test/models.test.ts`. Acceptance: entries without string IDs are ignored while valid entries remain available.
 - [x] Test duplicate versioned model IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: duplicate IDs after version normalization appear only once in the discovered catalog.
 - [x] Test OAuth `expires_at` millisecond timestamps — `src/auth.ts`, `test/auth.test.ts`. Acceptance: millisecond expiry values are preserved rather than misread as seconds.
-- [ ] Verify `GIGACHAT_BASE_URL` trailing-slash normalization — `src/models.ts`, `test/models.test.ts`. Acceptance: discovery requests exactly one `/models` suffix for base URLs with trailing slashes.
+- [x] Verify `GIGACHAT_BASE_URL` trailing-slash normalization — `src/models.ts`, `test/models.test.ts`. Acceptance: discovery requests exactly one `/models` suffix for base URLs with trailing slashes.

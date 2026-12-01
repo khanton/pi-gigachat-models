@@ -1,8 +1,12 @@
 # pi-gigachat-models
 
+**Author:** [Anton Kholodkov](mailto:khanton@yandex.ru)
+
 GigaChat provider (models and chat completions) for [pi](https://pi.dev). The package registers a `gigachat` provider with
 Authorization-key login (`/login gigachat`), live model discovery, SSE token
 streaming and function calling.
+
+**Published to npm:** `npm install pi-gigachat-models`
 
 The wire protocol follows the public GigaChat OpenAPI description:
 <https://developers.sber.ru/docs/files/openapi/gigachat/api.yml>
@@ -10,13 +14,10 @@ The wire protocol follows the public GigaChat OpenAPI description:
 ## Install
 
 ```bash
-# Try it without installing
-pi -e /path/to/gigachat
+# Install from npm (published)
+npm install pi-gigachat-models
 
-# Install as a personal package
-pi install /path/to/gigachat
-
-# Or from npm once published
+# Or with pi
 pi install npm:pi-gigachat-models
 ```
 
@@ -28,8 +29,7 @@ pi install npm:pi-gigachat-models
 
 The flow asks for:
 
-1. **API scope** — `GIGACHAT_API_PERS` (individual), `GIGACHAT_API_B2B` or
-   `GIGACHAT_API_CORP` (legal entities).
+1. **API scope** — `GIGACHAT_API_PERS` (individual). **Note:** Only `GIGACHAT_API_PERS` is currently tested and supported. `GIGACHAT_API_B2B` and `GIGACHAT_API_CORP` are not supported yet.
 2. **Authorization key** — the Base64 `client_id:client_secret` value from the
    GigaChat API console. Pasting a full `Basic ...` header or a quoted value is
    fine; it is normalized.
@@ -51,10 +51,11 @@ After login:
 
 `/logout gigachat` removes the stored key.
 
-Legal-entity scopes (`B2B`, `CORP`) additionally require a GigaChat API client
-certificate (mTLS) on the token endpoint. That is not implemented: the provider
-uses `fetch`, which has no portable way to present a client certificate.
-Individual (`PERS`) keys need no client certificate.
+Legal-entity scopes (`B2B`, `CORP`) are not supported yet. They would require a
+GigaChat API client certificate (mTLS) on the token endpoint, which is not
+implemented: the provider uses `fetch`, which has no portable way to present a
+client certificate. Only `GIGACHAT_API_PERS` (individual) keys are tested and
+supported.
 
 ## TLS and certificates
 
@@ -153,7 +154,7 @@ Not supported yet:
 ## Development
 
 ```bash
-npm install        # host packages are peers, installed as dev dependencies
+npm install        # install dependencies
 npm run typecheck  # strict TypeScript check, no emit
 npm test           # node --test, no network access required
 npm run coverage   # node's built-in coverage report for the test suite

@@ -1,45 +1,58 @@
 {
-	"name": "pi-gigachat-models",
-	"version": "0.1.0",
-	"description": "GigaChat provider for pi: Authorization-key login, streaming chat completions and function calling",
-	"type": "module",
-	"license": "MIT",
-	"keywords": [
-		"pi-package",
-		"gigachat",
-		"sber",
-		"provider"
-	],
-	"files": [
-		"src",
-		"certs",
-		"README.md"
-	],
-	"pi": {
-		"extensions": [
-			"./src/index.ts"
-		]
-	},
-	"scripts": {
-		"typecheck": "tsc -p tsconfig.json",
-		"test": "node --test test/*.test.ts",
-		"coverage": "node --experimental-test-coverage --test test/*.test.ts",
-		"lint": "eslint src test"
-	},
-	"peerDependencies": {
-		"@earendil-works/pi-ai": "*",
-		"@earendil-works/pi-coding-agent": "*"
-	},
-	"devDependencies": {
-		"@earendil-works/pi-ai": "1.6.1",
-		"@earendil-works/pi-coding-agent": "1.6.1",
-		"@eslint/js": "^10.0.1",
-		"@types/node": "^22.10.0",
-		"eslint": "^10.16.0",
-		"typescript": "^5.9.0",
-		"typescript-eslint": "^8.74.0"
-	},
-	"dependencies": {
-		"undici": "^8.12.4"
-	}
+  "name": "pi-gigachat-models",
+  "version": "0.2.0",
+  "description": "GigaChat provider for pi: Authorization-key login, streaming chat completions and function calling",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "gigachat",
+    "sber",
+    "provider"
+  ],
+  "files": [
+    "src",
+    "certs",
+    "README.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.ts",
+    "coverage": "node --experimental-test-coverage --test test/*.test.ts",
+    "lint": "eslint src test"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.6.1",
+    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.10.0",
+    "eslint": "^10.16.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.74.0"
+  },
+  "dependencies": {
+    "undici": "^8.12.4"
+  },
+  "main": "eslint.config.js",
+  "directories": {
+    "test": "test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/khanton/pi-gigachat-models.git"
+  },
+  "author": "",
+  "bugs": {
+    "url": "https://github.com/khanton/pi-gigachat-models/issues"
+  },
+  "homepage": "https://github.com/khanton/pi-gigachat-models#readme"
 }

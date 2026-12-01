@@ -77,3 +77,6 @@
 - [x] Normalize prefixed OAuth Authorization values correctly — `src/auth.ts`, `test/auth.test.ts`. Acceptance: `Authorization: Basic …` and stray `Bearer …` inputs normalize to the bare key.
 - [x] Verify `normalizeAuthorizationKey` handles inner quotes with prefixes — `src/auth.ts`, `test/auth.test.ts`. Acceptance: quoted `Basic …` values normalize without retaining wrappers or prefix.
 - [x] Test malformed JSON OAuth body errors stay actionable — `src/auth.ts`, `test/auth.test.ts`. Acceptance: invalid OAuth JSON triggers the clear non-JSON response message.
+- [x] Verify custom CAs append in configured order — `src/tls.ts`, `test/tls.test.ts`. Acceptance: extra certificate files appear after system and bundled roots in the order specified.
+- [ ] Test discovery propagates invalid abort reasons — `src/models.ts`, `test/models.test.ts`. Acceptance: cancellation during model fetch rejects rather than falling back to static models.
+- [ ] Verify tool schemas omit only optional unsupported `exclude` fields — `src/wire.ts`, `test/wire.test.ts`. Acceptance: unrelated schema properties remain after `exclude` union removal.

@@ -45,6 +45,7 @@ test("collectCaCertificates keeps the default roots and appends extra files", ()
 
 	const extra = collectCaCertificates({ env: { GIGACHAT_CA_BUNDLE: bundledCaPaths().join(delimiter) } });
 	assert.equal(extra.length, ca.length + BUNDLED_CA_FILES.length);
+	assert.deepEqual(extra.slice(-2), bundledCaPaths().map((path) => readFileSync(path, "utf8")));
 });
 
 test("collectCaCertificates reports unreadable files instead of throwing", () => {

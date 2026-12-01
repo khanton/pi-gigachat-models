@@ -81,6 +81,17 @@ test("streams text, usage and the response model", async () => {
 	assert.equal(headers.get("authorization"), "Bearer token");
 });
 
+test("recognizes mixed-case SSE content types", async () => {
+	const fetchImpl = (async () => new Response(
+		new TextEncoder().encode('data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'),
+		{ status: 200, headers: { "Content-Type": "Text/Event-Stream; charset=utf-8" } },
+	)) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "stop");
+	assert.deepEqual(message.content, [{ type: "text", text: "ok" }]);
+});
+
 test("uses the requested model ID when the response omits its model", async () => {
 	const { fetchImpl } = captureFetch(sseResponse([
 		'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\n',

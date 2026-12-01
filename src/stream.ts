@@ -418,7 +418,7 @@ export function streamGigaChat(
 			stream.push({ type: "start", partial: output });
 
 			const handler = createChunkHandler({ model, output, stream });
-			const contentType = response.headers.get("content-type") ?? "";
+			const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
 
 			if (contentType.includes("text/event-stream")) {
 				for await (const data of iterateSseData(response.body)) {

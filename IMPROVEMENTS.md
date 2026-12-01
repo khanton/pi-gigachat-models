@@ -29,3 +29,6 @@
 - [x] Cover JSON fallback responses from chat endpoint — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a non-SSE JSON response produces its text and stop reason without error.
 - [x] Test empty response bodies from chat endpoint — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a successful response with no body yields a clear error event.
 - [x] Verify request URL normalization for chat completion — `src/stream.ts`, `test/stream.test.ts`. Acceptance: trailing slashes in model base URLs do not produce duplicate slashes before `/chat/completions`.
+- [x] Yield final SSE data without a trailing newline — `src/wire.ts`, `test/wire.test.ts`. Acceptance: a data line ending at EOF is yielded as one event.
+- [ ] Verify OAuth JSON scalar error extraction — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a JSON string error body is included verbatim in the actionable failure message.
+- [ ] Cover chat response model fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: when chunks omit a model name, the final response retains the requested model ID.

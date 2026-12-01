@@ -311,6 +311,15 @@ test("sends payload transformations returned by onPayload", async () => {
 	assert.equal(body.temperature, 0.25);
 });
 
+test("keeps the default payload when onPayload returns void", async () => {
+	const { fetchImpl, requests } = captureFetch(sseResponse(["data: [DONE]\n\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl, onPayload: () => {} }).result();
+	const body = JSON.parse(String(requests[0]?.body)) as Record<string, unknown>;
+	assert.equal(body.model, MODEL.id);
+	assert.equal(body.stream, true);
+});
+
 test("normalizes trailing slashes in chat completion URLs", async () => {
 	let requestedUrl = "";
 	const fetchImpl = (async (url: string | URL | Request) => {

@@ -153,6 +153,8 @@ test("discoverModels normalizes a versioned known ID without its base entry", as
 	});
 	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max"]);
 	assert.equal(models[0]?.name, "GigaChat 2 Max");
+	assert.equal(models[0]?.contextWindow, 128_000);
+	assert.equal(models[0]?.maxTokens, 8_192);
 });
 
 test("discoverModels trims whitespace around model IDs", async () => {

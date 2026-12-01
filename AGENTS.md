@@ -1,0 +1,50 @@
+# Agent Instructions — pi-gigachat-models
+
+## Project Overview
+GigaChat provider for pi: Authorization-key login, streaming chat completions, and function calling. Implements GigaChat's Chat Completions variant with SSE token streaming.
+
+## Repository Layout
+- `src/` — Provider implementation
+  - `index.ts` — Provider factory and registration
+  - `auth.ts` — Authorization key handling, token exchange, caching
+  - `tls.ts` — Russian Trusted CA bundle handling via undici dispatcher
+  - `models.ts` — Static and discovered model catalog
+  - `stream.ts` — SSE streaming implementation
+  - `constants.ts` — Configuration constants
+- `certs/` — Russian Trusted Root CA certificates
+- `test/` — Test suite
+- `package.json` — Dependencies and scripts
+
+## Development Commands
+- `npm run typecheck` — TypeScript type checking
+- `npm run test` — Run tests
+- `npm run coverage` — Run tests with coverage
+- `npm run lint` — ESLint
+
+## Authentication Flow
+1. User runs `/login gigachat` to store Authorization key (Base64 of client_id:client_secret)
+2. Key is exchanged for access token (30 min TTL) on demand
+3. Token cached in-memory until near expiry
+4. Automatic renewal before expiry
+
+## TLS Trust
+- GigaChat endpoints use Russian Trusted CA certificates not in Node's default trust store
+- Certificates bundled in `certs/` and loaded via undici dispatcher
+- Process-wide trust store is NOT modified
+- If certs missing, requests fail with TLS error and warning emitted
+
+## Testing
+- Tests use Jest-like API via Node's built-in test runner
+- Mock fetch implementations can be injected for isolation
+- Token cache can be cleared via `clearTokenCache()`
+
+## Adding Features
+- Extend `src/models.ts` for new model definitions
+- Update `src/stream.ts` for new streaming features
+- Add tests in `test/` directory
+- Update constants in `src/constants.ts` if needed
+
+## Security Notes
+- Authorization keys stored as API credentials in pi's credential store
+- Access tokens cached only in-memory, never written to disk
+- TLS verification remains enabled; custom CA bundle only augments trust

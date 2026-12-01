@@ -226,6 +226,17 @@ test("requestAccessToken reports rejected keys with actionable hints", async () 
 	);
 });
 
+test("requestAccessToken includes OAuth Retry-After guidance", async () => {
+	const fetchImpl = (async () => new Response('{"error":"rate limited"}', {
+		status: 429,
+		headers: { "content-type": "application/json", "retry-after": "30" },
+	})) as unknown as typeof globalThis.fetch;
+	await assert.rejects(
+		requestAccessToken({ authorizationKey: "limited", scope: "GIGACHAT_API_PERS", authUrl: AUTH_URL, fetchImpl }),
+		/Retry after: 30/,
+	);
+});
+
 test("getAccessToken retries after a failed in-flight exchange", async () => {
 	clearTokenCache();
 	let calls = 0;

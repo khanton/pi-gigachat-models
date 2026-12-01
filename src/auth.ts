@@ -132,10 +132,11 @@ export async function resolveKey(options: {
 	return undefined;
 }
 
-function describeTokenError(status: number, statusText: string, body: string, scope: GigaChatScope): string {
+function describeTokenError(status: number, statusText: string, body: string, scope: GigaChatScope, retryAfter?: string): string {
 	const detail = extractErrorMessage(body);
 	let message = `GigaChat token request failed (${status} ${statusText || "error"})`;
 	if (detail) message += `: ${detail}`;
+	if (retryAfter) message += `. Retry after: ${retryAfter}`;
 	if (status === 401 || status === 403) {
 		message +=
 			". Check that the value is the Authorization key from the GigaChat API console (Base64 of client_id:client_secret), not the client secret itself";
@@ -217,7 +218,7 @@ export async function requestAccessToken(options: TokenRequestOptions): Promise<
 
 	const body = await response.text();
 	if (!response.ok) {
-		throw new Error(describeTokenError(response.status, response.statusText, body, options.scope));
+		throw new Error(describeTokenError(response.status, response.statusText, body, options.scope, response.headers.get("retry-after") ?? undefined));
 	}
 
 	let parsed: unknown;

@@ -189,7 +189,13 @@ test("surfaces function-call finish errors as stream errors", async () => {
 test("reports rate limiting as a retryable chat error", async () => {
 	const fetchImpl = (async () => new Response("quota exceeded", { status: 429, statusText: "Too Many Requests" })) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
-	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	let responseStatus = 0;
+	const message = await streamGigaChat(MODEL, context, {
+		apiKey: "token",
+		fetch: fetchImpl,
+		onResponse: (response) => { responseStatus = response.status; },
+	}).result();
+	assert.equal(responseStatus, 429);
 	assert.equal(message.stopReason, "error");
 	assert.match(message.errorMessage ?? "", /Too many requests to GigaChat \(429 Too Many Requests\)/);
 });

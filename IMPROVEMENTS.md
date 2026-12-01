@@ -46,4 +46,4 @@
 - [x] Verify `onPayload` transformations reach fetch — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a transformed request payload is the body sent to the chat endpoint.
 - [x] Normalize timeout failures from fetch — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a `TimeoutError` becomes the provider's actionable timeout message.
 - [x] Verify `onResponse` receives normalized response headers — `src/stream.ts`, `test/stream.test.ts`. Acceptance: callback sees lower-case header names and values from the HTTP response.
-- [ ] Test absent choice finish reason fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a final assistant text chunk without finish reason ends with stop reason `stop`.
+- [x] Test absent choice finish reason fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a final assistant text chunk without finish reason ends with stop reason `stop`.

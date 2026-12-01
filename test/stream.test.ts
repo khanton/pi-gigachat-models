@@ -207,6 +207,17 @@ test("passes normalized response headers to onResponse", async () => {
 	assert.equal(receivedHeaders?.["content-type"], "text/event-stream");
 });
 
+test("defaults to stop when the final assistant chunk omits a finish reason", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"content":"complete"},"index":0}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "stop");
+	assert.deepEqual(message.content, [{ type: "text", text: "complete" }]);
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

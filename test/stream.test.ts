@@ -414,6 +414,26 @@ test("reports usage percentages through onResponse", async () => {
 	assert.match(footerText, /^Tokens: \d+% in \/ \d+% out \/ \d+% total$/);
 });
 
+test("continues streaming when fancy-footer usage reporting throws", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const globalWithPi = globalThis as typeof globalThis & {
+		pi?: { fancyFooter?: { setLeft?: (text: string) => void } };
+	};
+	const previousPi = globalWithPi.pi;
+	globalWithPi.pi = { fancyFooter: { setLeft: () => { throw new Error("footer unavailable"); } } };
+	try {
+		const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+		assert.equal(message.stopReason, "stop");
+		assert.deepEqual(message.content, [{ type: "text", text: "ok" }]);
+	} finally {
+		globalWithPi.pi = previousPi;
+	}
+});
+
 test("retains usage from chunks without choices", async () => {
 	const { fetchImpl } = captureFetch(sseResponse([
 		'data: {"usage":{"prompt_tokens":8,"completion_tokens":3,"total_tokens":11}}\n\n',

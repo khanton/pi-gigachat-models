@@ -40,7 +40,9 @@ test("staticModels exposes the documented catalog", () => {
 		models.map((model) => model.id),
 		KNOWN_MODELS.map((spec) => spec.id),
 	);
-	for (const model of models) {
+	for (const [index, model] of models.entries()) {
+		assert.equal(model.contextWindow, KNOWN_MODELS[index]?.contextWindow);
+		assert.equal(model.maxTokens, KNOWN_MODELS[index]?.maxTokens);
 		assert.equal(model.provider, "gigachat");
 		assert.equal(model.api, "gigachat-chat");
 		assert.equal(model.baseUrl, BASE_URL);

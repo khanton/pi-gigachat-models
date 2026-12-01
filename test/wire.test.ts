@@ -37,6 +37,7 @@ test("buildFunctions normalizes nullable JSON Schema types for GigaChat", () => 
 			properties: {
 				exclude: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] },
 				filters: { type: "array", items: { type: ["integer", "null"] } },
+				label: { type: "string" },
 			},
 			required: ["filters"],
 		},
@@ -46,6 +47,7 @@ test("buildFunctions normalizes nullable JSON Schema types for GigaChat", () => 
 		type: "object",
 		properties: {
 			filters: { type: "array", items: { type: "integer" } },
+			label: { type: "string" },
 		},
 		required: ["filters"],
 	});

@@ -51,5 +51,5 @@
 - [x] Test function result JSON error wrapping — `src/wire.ts`, `test/wire.test.ts`. Acceptance: tool error content containing JSON is wrapped under the error key without losing the original payload.
 - [x] Verify model discovery preserves model ordering with duplicate unknown IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: first-seen unknown IDs remain ordered and duplicates are emitted once.
 - [x] Verify `function_call_error` finish reason in stream output — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a function-call error finish reason produces an error result with the mapped message.
-- [ ] Test malformed `functions_state_id` replay payloads — `src/wire.ts`, `test/wire.test.ts`. Acceptance: non-string replay IDs are ignored without throwing.
+- [x] Test malformed `functions_state_id` replay payloads — `src/wire.ts`, `test/wire.test.ts`. Acceptance: non-string replay IDs are ignored without throwing.
 - [ ] Verify `/models` response model records without `type` remain discoverable — `src/models.ts`, `test/models.test.ts`. Acceptance: valid ID-only catalog entries are included as chat models.

@@ -380,6 +380,7 @@ test("tool signatures round-trip and ignore foreign payloads", () => {
 	const signature = encodeToolSignature("77d3fb14-457a-46ba-937e-8d856156d003");
 	assert.equal(decodeFunctionsStateId(signature), "77d3fb14-457a-46ba-937e-8d856156d003");
 	assert.equal(decodeFunctionsStateId('{"openai":{"encrypted":"x"}}'), undefined);
+	assert.equal(decodeFunctionsStateId('{"gigachat":{"functionsStateId":42}}'), undefined);
 	assert.equal(decodeFunctionsStateId("not json"), undefined);
 	assert.equal(decodeFunctionsStateId(undefined), undefined);
 });

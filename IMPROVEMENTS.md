@@ -73,4 +73,4 @@
 - [x] Verify OAuth requests honor an already-aborted signal — `src/auth.ts`, `test/auth.test.ts`. Acceptance: fetch is never called when token exchange starts with an aborted signal.
 - [x] Bound raw OAuth error body detail length — `src/auth.ts`, `test/auth.test.ts`. Acceptance: non-JSON OAuth error details are capped at 2,000 characters.
 - [x] Test discovery model catalog entries with empty string IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: empty IDs are ignored without preventing other valid entries.
-- [ ] Verify `withGigaChatTrust` preserves custom dispatcher options — `src/tls.ts`, `test/tls.test.ts`. Acceptance: unrelated request fields survive dispatcher attachment.
+- [x] Verify `withGigaChatTrust` preserves custom dispatcher options — `src/tls.ts`, `test/tls.test.ts`. Acceptance: unrelated request fields survive dispatcher attachment.

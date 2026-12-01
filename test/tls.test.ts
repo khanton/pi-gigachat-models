@@ -55,9 +55,17 @@ test("collectCaCertificates reports unreadable files instead of throwing", () =>
 
 test("withGigaChatTrust attaches a dispatcher and keeps the rest of the init", () => {
 	const dispatcher = createGigaChatDispatcher(collectCaCertificates({ env: {} }));
-	const init = withGigaChatTrust(Object.assign({ method: "POST", body: "scope=GIGACHAT_API_PERS" }, { dispatcher }));
+	const init = withGigaChatTrust({
+		method: "POST",
+		body: "scope=GIGACHAT_API_PERS",
+		credentials: "include",
+		redirect: "manual",
+		...{ dispatcher },
+	});
 	assert.equal(init.method, "POST");
 	assert.equal(init.body, "scope=GIGACHAT_API_PERS");
+	assert.equal(init.credentials, "include");
+	assert.equal(init.redirect, "manual");
 	assert.ok(init.dispatcher);
 });
 

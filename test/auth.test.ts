@@ -133,6 +133,14 @@ test("requestAccessToken rejects a successful response with an empty access toke
 	);
 });
 
+test("requestAccessToken rejects whitespace-only access tokens", async () => {
+	const fetchImpl = (async () => jsonResponse({ access_token: "   " })) as unknown as typeof globalThis.fetch;
+	await assert.rejects(
+		requestAccessToken({ authorizationKey: "auth-key", scope: "GIGACHAT_API_PERS", authUrl: AUTH_URL, fetchImpl }),
+		/GigaChat token response did not contain access_token/,
+	);
+});
+
 test("requestAccessToken reports rejected keys with actionable hints", async () => {
 	const fetchImpl = (async () =>
 		jsonResponse("Invalid credentials", { status: 401, statusText: "Unauthorized" })) as unknown as typeof globalThis.fetch;

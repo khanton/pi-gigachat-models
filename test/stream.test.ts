@@ -175,6 +175,17 @@ test("reports a successful response with no body as an error", async () => {
 	assert.match(message.errorMessage ?? "", /GigaChat returned an empty response body/);
 });
 
+test("surfaces function-call finish errors as stream errors", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{},"index":0,"finish_reason":"function_call_error"}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /invalid arguments for a function call/);
+});
+
 test("surfaces HTTP failures as error events", async () => {
 	const fetchImpl = (async () =>
 		new Response(JSON.stringify({ message: "Token is expired" }), {

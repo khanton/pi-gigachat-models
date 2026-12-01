@@ -146,6 +146,21 @@ test("getAccessToken caches tokens and deduplicates concurrent requests", async 
 	assert.equal(third.accessToken, "cached");
 	assert.equal(calls, 1);
 });
+test("getAccessToken keeps cached tokens separate by API scope", async () => {
+	clearTokenCache();
+	let calls = 0;
+	const fetchImpl = (async () => {
+		calls += 1;
+		return jsonResponse({ access_token: `scope-token-${calls}`, expires_at: Math.floor(Date.now() / 1000) + 1800 });
+	}) as unknown as typeof globalThis.fetch;
+	const base = { authorizationKey: "same-key", authUrl: AUTH_URL, fetchImpl };
+	const personal = await getAccessToken({ ...base, scope: "GIGACHAT_API_PERS" });
+	const business = await getAccessToken({ ...base, scope: "GIGACHAT_API_B2B" });
+	assert.equal(personal.accessToken, "scope-token-1");
+	assert.equal(business.accessToken, "scope-token-2");
+	assert.equal(calls, 2);
+});
+
 test("getAccessToken refreshes a token inside the expiry safety margin", async () => {
 	clearTokenCache();
 	let calls = 0;

@@ -1,0 +1,301 @@
+/**
+ * Tests for the GigaChat wire-format conversion and SSE parsing.
+ */
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { Message, Tool } from "@earendil-works/pi-ai";
+
+import {
+	buildMessages,
+	buildFunctions,
+	buildRequest,
+	decodeFunctionsStateId,
+	encodeToolSignature,
+	iterateSseData,
+	mapFinishReason,
+	normalizeOverflowMessage,
+	toFunctionContent,
+} from "../src/wire.ts";
+
+function asMessages(messages: unknown[]): Message[] {
+	return messages as Message[];
+}
+
+const TOOL: Tool = {
+	name: "read",
+	description: "Read a file from disk",
+	parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+};
+
+test("buildFunctions normalizes nullable JSON Schema types for GigaChat", () => {
+	const tool = {
+		...TOOL,
+		parameters: {
+			type: "object",
+			properties: {
+				exclude: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] },
+				filters: { type: "array", items: { type: ["integer", "null"] } },
+			},
+			required: ["filters"],
+		},
+	} as Tool;
+
+	assert.deepEqual(buildFunctions([tool])[0]?.parameters, {
+		type: "object",
+		properties: {
+			filters: { type: "array", items: { type: "integer" } },
+		},
+		required: ["filters"],
+	});
+});
+
+test("buildMessages puts the prompt first and drops later system messages", () => {
+	const messages = buildMessages({
+		systemPrompt: "You are a helpful assistant.",
+		messages: asMessages([
+			{ role: "system", content: "You are a helpful assistant.", timestamp: 1 },
+			{ role: "user", content: "Hello", timestamp: 2 },
+			{ role: "system", content: "Extra instructions.", timestamp: 3 },
+		]),
+	});
+
+	assert.deepEqual(messages, [
+		{ role: "system", content: "You are a helpful assistant." },
+		{ role: "user", content: "Hello" },
+	]);
+});
+
+test("buildMessages flattens text blocks and marks images as omitted", () => {
+	const messages = buildMessages({
+		systemPrompt: "",
+		messages: asMessages([
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "Look at this" },
+					{ type: "image", data: "AAAA", mimeType: "image/png" },
+				],
+				timestamp: 1,
+			},
+		]),
+	});
+
+	assert.equal(messages.length, 1);
+	assert.equal(messages[0]?.role, "user");
+	assert.match(messages[0]?.content ?? "", /Look at this/);
+	assert.match(messages[0]?.content ?? "", /image omitted/);
+});
+
+test("buildMessages expands tool calls into interleaved function messages", () => {
+	const signature = encodeToolSignature("6f0b1291-c7f3-43c6-bb2e-9f3efb2dc98e");
+	const messages = buildMessages({
+		systemPrompt: "System",
+		messages: asMessages([
+			{ role: "user", content: "Read two files", timestamp: 1 },
+			{
+				role: "assistant",
+				content: [
+					{ type: "text", text: "Reading both." },
+					{ type: "toolCall", id: "call-1", name: "read", arguments: { path: "a.txt" }, thoughtSignature: signature },
+					{ type: "toolCall", id: "call-2", name: "read", arguments: { path: "b.txt" } },
+				],
+				api: "gigachat-chat",
+				provider: "gigachat",
+				model: "GigaChat-2-Max",
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: 0,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+				stopReason: "toolUse",
+				timestamp: 2,
+			},
+			{
+				role: "toolResult",
+				toolCallId: "call-1",
+				toolName: "read",
+				content: [{ type: "text", text: "alpha" }],
+				isError: false,
+				timestamp: 3,
+			},
+			{
+				role: "toolResult",
+				toolCallId: "call-2",
+				toolName: "read",
+				content: [{ type: "text", text: "beta" }],
+				isError: false,
+				timestamp: 4,
+			},
+		]),
+	});
+
+	assert.deepEqual(messages, [
+		{ role: "system", content: "System" },
+		{ role: "user", content: "Read two files" },
+		{
+			role: "assistant",
+			content: "Reading both.",
+			function_call: { name: "read", arguments: { path: "a.txt" } },
+			functions_state_id: "6f0b1291-c7f3-43c6-bb2e-9f3efb2dc98e",
+		},
+		{ role: "function", content: JSON.stringify({ result: "alpha" }), name: "read" },
+		{
+			role: "assistant",
+			content: "",
+			function_call: { name: "read", arguments: { path: "b.txt" } },
+			functions_state_id: "6f0b1291-c7f3-43c6-bb2e-9f3efb2dc98e",
+		},
+		{ role: "function", content: JSON.stringify({ result: "beta" }), name: "read" },
+	]);
+});
+
+test("buildMessages adds a placeholder result when a tool result is missing", () => {
+	const messages = buildMessages({
+		systemPrompt: "",
+		messages: asMessages([
+			{
+				role: "assistant",
+				content: [{ type: "toolCall", id: "call-1", name: "read", arguments: {} }],
+				api: "gigachat-chat",
+				provider: "gigachat",
+				model: "GigaChat-2-Max",
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: 0,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+				stopReason: "toolUse",
+				timestamp: 1,
+			},
+		]),
+	});
+
+	assert.equal(messages.length, 2);
+	assert.equal(messages[0]?.role, "assistant");
+	assert.equal(messages[1]?.role, "function");
+	assert.deepEqual(JSON.parse(messages[1]?.content ?? "{}"), { error: "Tool result is missing from the conversation." });
+});
+
+test("toFunctionContent passes JSON through, wraps text and errors", () => {
+	assert.equal(toFunctionContent('{"temperature":27}'), '{"temperature":27}');
+	assert.deepEqual(JSON.parse(toFunctionContent("plain output")), { result: "plain output" });
+	assert.deepEqual(JSON.parse(toFunctionContent("boom", true)), { error: "boom" });
+	assert.equal(toFunctionContent("   "), "{}");
+});
+
+test("buildRequest declares functions and the automatic function-call mode", () => {
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "System",
+		messages: [],
+		tools: [TOOL],
+		maxTokens: 512,
+		temperature: 0.2,
+		stream: true,
+	});
+
+	assert.equal(request.model, "GigaChat-2-Max");
+	assert.equal(request.function_call, "auto");
+	assert.equal(request.stream, true);
+	assert.equal(request.max_tokens, 512);
+	assert.equal(request.temperature, 0.2);
+	assert.deepEqual(request.functions, [
+		{ name: "read", description: "Read a file from disk", parameters: TOOL.parameters },
+	]);
+});
+
+test("buildRequest omits functions without tools and honours an explicit tool choice", () => {
+	const withoutTools = buildRequest({ model: "GigaChat", systemPrompt: "", messages: [], tools: [], stream: true });
+	assert.equal(withoutTools.functions, undefined);
+	assert.equal(withoutTools.function_call, undefined);
+	assert.equal(withoutTools.max_tokens, undefined);
+
+	const disabled = buildRequest({
+		model: "GigaChat",
+		systemPrompt: "",
+		messages: [],
+		tools: [TOOL],
+		toolChoice: "none",
+		stream: true,
+	});
+	assert.equal(disabled.function_call, "none");
+});
+
+test("buildRequest lets sampling parameters override named fields", () => {
+	const request = buildRequest({
+		model: "GigaChat",
+		systemPrompt: "",
+		messages: [],
+		tools: [],
+		stream: true,
+		temperature: 0.5,
+		samplingParams: { temperature: 0.9, repetition_penalty: 1.1 },
+	});
+
+	assert.equal(request.temperature, 0.9);
+	assert.equal(request.repetition_penalty, 1.1);
+});
+
+function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
+	const encoder = new TextEncoder();
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+			controller.close();
+		},
+	});
+}
+
+test("iterateSseData reassembles events split across chunks", async () => {
+	const body = streamOf([
+		'data: {"choices":[],',
+		'\n\n',
+		'data: {"choices":[]}\r\n\r\n',
+		": comment line\n",
+		"data: [DONE]\n\n",
+	]);
+
+	const events: string[] = [];
+	for await (const data of iterateSseData(body)) events.push(data);
+
+	assert.deepEqual(events, ['{"choices":[],', '{"choices":[]}', "[DONE]"]);
+});
+
+test("iterateSseData joins multiple data lines within one event", async () => {
+	const body = streamOf(["data: first\ndata: second\n\n"]);
+	const events: string[] = [];
+	for await (const data of iterateSseData(body)) events.push(data);
+	assert.deepEqual(events, ["first\nsecond"]);
+});
+
+test("mapFinishReason covers the documented finish reasons", () => {
+	assert.equal(mapFinishReason("stop").stopReason, "stop");
+	assert.equal(mapFinishReason("length").stopReason, "length");
+	assert.equal(mapFinishReason("function_call").stopReason, "toolUse");
+	assert.equal(mapFinishReason("function_call_error").stopReason, "error");
+	assert.equal(mapFinishReason("blacklist").stopReason, "error");
+});
+
+test("normalizeOverflowMessage marks Russian overflow errors for pi", () => {
+	assert.equal(
+		normalizeOverflowMessage("Превышен размер контекста модели"),
+		"context_length_exceeded: Превышен размер контекста модели",
+	);
+	assert.equal(normalizeOverflowMessage("GigaChat request failed (404)"), "GigaChat request failed (404)");
+});
+
+test("tool signatures round-trip and ignore foreign payloads", () => {
+	const signature = encodeToolSignature("77d3fb14-457a-46ba-937e-8d856156d003");
+	assert.equal(decodeFunctionsStateId(signature), "77d3fb14-457a-46ba-937e-8d856156d003");
+	assert.equal(decodeFunctionsStateId('{"openai":{"encrypted":"x"}}'), undefined);
+	assert.equal(decodeFunctionsStateId("not json"), undefined);
+	assert.equal(decodeFunctionsStateId(undefined), undefined);
+});

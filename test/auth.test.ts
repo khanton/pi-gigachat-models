@@ -287,6 +287,24 @@ test("getAccessToken refreshes a token inside the expiry safety margin", async (
 	assert.equal(calls, 2);
 });
 
+test("login rejects an empty Authorization key before OAuth", async () => {
+	clearTokenCache();
+	const auth = createGigaChatAuth({
+		authUrl: AUTH_URL,
+		fetchImpl: (async () => { throw new Error("OAuth must not be called"); }) as unknown as typeof globalThis.fetch,
+	});
+	assert.ok(auth.login);
+	const answers = ["GIGACHAT_API_PERS", "   "];
+	await assert.rejects(
+		auth.login({
+			signal: new AbortController().signal,
+			prompt: async () => answers.shift() ?? "",
+			notify: () => {},
+		} as unknown as Parameters<NonNullable<typeof auth.login>>[0]),
+		/No Authorization key was provided/,
+	);
+});
+
 test("login prompts for the scope and key, then stores them", async () => {
 	clearTokenCache();
 	const auth = createGigaChatAuth({

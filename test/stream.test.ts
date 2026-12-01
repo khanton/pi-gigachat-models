@@ -222,6 +222,18 @@ test("retains usage from chunks without choices", async () => {
 	assert.deepEqual(message.content, []);
 });
 
+test("sends payload transformations returned by onPayload", async () => {
+	const { fetchImpl, requests } = captureFetch(sseResponse(["data: [DONE]\n\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat(MODEL, context, {
+		apiKey: "token",
+		fetch: fetchImpl,
+		onPayload: (payload) => ({ ...(payload as Record<string, unknown>), temperature: 0.25 }),
+	}).result();
+	const body = JSON.parse(String(requests[0]?.body)) as Record<string, unknown>;
+	assert.equal(body.temperature, 0.25);
+});
+
 test("normalizes trailing slashes in chat completion URLs", async () => {
 	let requestedUrl = "";
 	const fetchImpl = (async (url: string | URL | Request) => {

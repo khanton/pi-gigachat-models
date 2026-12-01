@@ -180,6 +180,17 @@ test("reports aborted requests", async () => {
 	assert.equal(message.stopReason, "aborted");
 });
 
+test("normalizes trailing slashes in chat completion URLs", async () => {
+	let requestedUrl = "";
+	const fetchImpl = (async (url: string | URL | Request) => {
+		requestedUrl = String(url);
+		return sseResponse(["data: [DONE]\n\n"]);
+	}) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat({ ...MODEL, baseUrl: "https://api.example/v1///" }, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(requestedUrl, "https://api.example/v1/chat/completions");
+});
+
 test("applies caller header overrides and removes defaults set to null", async () => {
 	const { fetchImpl, requests } = captureFetch(sseResponse(["data: [DONE]\\n\\n"]));
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

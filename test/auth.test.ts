@@ -110,6 +110,27 @@ test("requestAccessToken sends the documented headers and parses seconds", async
 	assert.match(captured?.body ?? "", /scope=GIGACHAT_API_PERS/);
 });
 
+test("requestAccessToken does not fetch when already aborted", async () => {
+	const controller = new AbortController();
+	controller.abort();
+	let calls = 0;
+	const fetchImpl = (async () => {
+		calls += 1;
+		return jsonResponse({ access_token: "unexpected" });
+	}) as unknown as typeof globalThis.fetch;
+	await assert.rejects(
+		requestAccessToken({
+			authorizationKey: "auth-key",
+			scope: "GIGACHAT_API_PERS",
+			authUrl: AUTH_URL,
+			fetchImpl,
+			signal: controller.signal,
+		}),
+		{ name: "AbortError" },
+	);
+	assert.equal(calls, 0);
+});
+
 test("requestAccessToken generates a unique RqUID for every exchange", async () => {
 	const requestIds: string[] = [];
 	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {

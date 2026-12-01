@@ -211,7 +211,7 @@ test("discoverModels normalizes trailing slashes in the request URL", async () =
 });
 
 test("discoverModels ignores entries without string IDs", async () => {
-	const { fetchImpl } = catalogFetch([null, {}, { id: 42 }, { id: "GigaChat-2-Max", type: "chat" }]);
+	const { fetchImpl } = catalogFetch([null, {}, { id: 42 }, { id: "" }, { id: "GigaChat-2-Max", type: "chat" }]);
 	const models = await discoverModels({
 		credential: { type: "api_key", key: "auth-key" },
 		baseUrl: BASE_URL,

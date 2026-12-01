@@ -87,6 +87,18 @@ test("discoverModels reports HTTP failures from the models endpoint", async () =
 	);
 });
 
+test("discoverModels reports malformed JSON from the models endpoint", async () => {
+	const fetchImpl = (async (url: string | URL | Request) =>
+		String(url).includes("/oauth")
+			? jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 })
+			: new Response("{invalid", { status: 200 })) as unknown as typeof globalThis.fetch;
+
+	await assert.rejects(
+		discoverModels({ credential: { type: "api_key", key: "auth-key" }, baseUrl: BASE_URL, authUrl: AUTH_URL, fetchImpl }),
+		/GigaChat model discovery returned invalid JSON/,
+	);
+});
+
 test("discoverModels falls back when catalog data is not an array", async () => {
 	const { fetchImpl } = stubFetch((url) => url.includes("/oauth")
 		? jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 })

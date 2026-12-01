@@ -126,7 +126,12 @@ export async function discoverModels(options: DiscoverModelsOptions = {}): Promi
 		throw new Error(`GigaChat model discovery failed (${response.status} ${response.statusText})`);
 	}
 
-	const payload = (await response.json()) as { data?: { id?: unknown; type?: unknown }[] };
+	let payload: { data?: { id?: unknown; type?: unknown }[] };
+	try {
+		payload = (await response.json()) as typeof payload;
+	} catch {
+		throw new Error("GigaChat model discovery returned invalid JSON.");
+	}
 	const specs = new Map<string, ModelSpec>(KNOWN_MODELS.map((spec) => [spec.id, spec]));
 	const discovered: GigaChatChatModel[] = [];
 	const seen = new Set<string>();

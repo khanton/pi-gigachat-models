@@ -365,6 +365,9 @@ test("provider refresh fetches and publishes discovered models", async () => {
 	await refreshModels(context as unknown as Parameters<NonNullable<typeof refreshModels>>[0]);
 	assert.deepEqual(urls, [AUTH_URL, `${BASE_URL}/models`]);
 	assert.ok(provider.getModels().some((model) => model.id === "New-Model"));
+	const getAllModels = provider.getAllModels;
+	assert.ok(getAllModels);
+	assert.ok(getAllModels().some((model) => model.id === "New-Model"));
 });
 
 test("provider refresh stops when stored-model publication is declined", async () => {

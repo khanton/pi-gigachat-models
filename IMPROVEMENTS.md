@@ -55,4 +55,4 @@
 - [x] Verify `/models` response model records without `type` remain discoverable — `src/models.ts`, `test/models.test.ts`. Acceptance: valid ID-only catalog entries are included as chat models.
 - [x] Match the exact SSE media type — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a non-SSE content type containing `text/event-stream` only in a parameter is handled as JSON.
 - [x] Verify `onProviderStreamEvent` observes parsed chunks — `src/stream.ts`, `test/stream.test.ts`. Acceptance: callback receives each valid SSE chunk exactly once.
-- [ ] Test explicit `null` model catalog fallback — `src/models.ts`, `test/models.test.ts`. Acceptance: a null `data` payload returns the documented static catalog.
+- [x] Test explicit `null` model catalog fallback — `src/models.ts`, `test/models.test.ts`. Acceptance: a null `data` payload returns the documented static catalog.

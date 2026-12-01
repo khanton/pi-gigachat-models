@@ -76,6 +76,23 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	assert.equal(models[2]?.contextWindow, 128_000);
 });
 
+test("discoverModels excludes non-chat model types and IDs", async () => {
+	const { fetchImpl } = catalogFetch([
+		{ id: "GigaChat-2-Max", type: "chat" },
+		{ id: "TextEmbeddings", type: "chat" },
+		{ id: "GigaR-Preview", type: "chat" },
+		{ id: "GigaCheck-1", type: "chat" },
+		{ id: "other-model", type: "aicheck" },
+	]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key-filter-check" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max"]);
+});
+
 test("discoverModels normalizes trailing slashes in the request URL", async () => {
 	const { fetchImpl, urls } = catalogFetch([{ id: "GigaChat-2-Max", type: "chat" }]);
 	await discoverModels({

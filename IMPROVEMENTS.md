@@ -89,6 +89,6 @@
 - [x] Verify unknown finish reasons are surfaced in raw reason metadata — `src/stream.ts`, `test/stream.test.ts`. Acceptance: unrecognized reasons preserve `rawStopReason` while mapping to stop.
 - [x] Test discovery handles model IDs with repeated colons — `src/models.ts`, `test/models.test.ts`. Acceptance: only the first version suffix is removed and the base ID is normalized.
 - [x] Remove unsupported `exclude` from required schemas — `src/wire.ts`, `test/wire.test.ts`. Acceptance: required `exclude` is omitted alongside the unsupported property while other required fields remain.
-- [ ] Test malformed function arguments fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: invalid function argument JSON results in a structured tool call with empty arguments.
+- [x] Test malformed function arguments fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: invalid function argument JSON results in a structured tool call with empty arguments.
 - [ ] Verify OAuth JSON nested detail extraction — `src/auth.ts`, `test/auth.test.ts`. Acceptance: nested error detail message appears in token failure output.
 - [x] Test function content handling of arrays — `src/wire.ts`, `test/wire.test.ts`. Acceptance: valid JSON arrays from tool output are preserved as JSON content.

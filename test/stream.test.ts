@@ -175,6 +175,20 @@ test("reports a successful response with no body as an error", async () => {
 	assert.match(message.errorMessage ?? "", /GigaChat returned an empty response body/);
 });
 
+test("falls back to empty arguments for malformed function-call JSON", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"function_call":{"name":"read","arguments":"{invalid"}},"index":0,"finish_reason":"function_call"}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "toolUse");
+	const toolCall = message.content.find((block) => block.type === "toolCall");
+	assert.ok(toolCall && toolCall.type === "toolCall");
+	assert.deepEqual(toolCall.arguments, {});
+	assert.ok(toolCall.argumentsError);
+});
+
 test("surfaces function-call finish errors as stream errors", async () => {
 	const { fetchImpl } = captureFetch(sseResponse([
 		'data: {"choices":[{"delta":{},"index":0,"finish_reason":"function_call_error"}]}\n\n',

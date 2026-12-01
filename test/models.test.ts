@@ -75,6 +75,7 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	);
 	assert.deepEqual(urls, [AUTH_URL, `${BASE_URL}/models`]);
 	assert.equal(models[2]?.contextWindow, 128_000);
+	assert.deepEqual(models[2]?.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 });
 
 test("discoverModels uses an environment access token without OAuth exchange", async () => {

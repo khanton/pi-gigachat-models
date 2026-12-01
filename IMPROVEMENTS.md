@@ -66,5 +66,5 @@
 - [x] Assert all reported model costs are zero — `src/models.ts`, `test/models.test.ts`. Acceptance: every cost dimension remains zero for each documented model.
 - [x] Test discovery authorization bearer formatting — `src/models.ts`, `test/models.test.ts`. Acceptance: `/models` receives exactly one `Bearer ` prefix with the resolved access token.
 - [x] Ignore whitespace-only Authorization-key environment values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: blank primary credentials do not override a valid alias or produce an empty key.
-- [ ] Verify bearer access token whitespace normalization — `src/auth.ts`, `test/auth.test.ts`. Acceptance: environment token values are trimmed before request resolution.
+- [x] Verify bearer access token whitespace normalization — `src/auth.ts`, `test/auth.test.ts`. Acceptance: environment token values are trimmed before request resolution.
 - [ ] Test discovery behavior for duplicate known models with extra versions — `src/models.ts`, `test/models.test.ts`. Acceptance: versioned known IDs normalize to one canonical model entry.

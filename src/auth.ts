@@ -123,7 +123,7 @@ export async function resolveKey(options: {
 		}
 	}
 
-	const accessToken = await readEnv(ENV.accessToken);
+	const accessToken = (await readEnv(ENV.accessToken))?.trim();
 	if (accessToken) {
 		return { accessToken, scope, source: ENV.accessToken };
 	}

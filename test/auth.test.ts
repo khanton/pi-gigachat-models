@@ -71,8 +71,8 @@ test("resolveKey accepts the Authorization-key environment alias", async () => {
 	});
 });
 
-test("resolveKey accepts a ready-made access token", async () => {
-	const env: Record<string, string> = { GIGACHAT_ACCESS_TOKEN: "token-value" };
+test("resolveKey trims a ready-made access token", async () => {
+	const env: Record<string, string> = { GIGACHAT_ACCESS_TOKEN: "  token-value  " };
 	const resolved = await resolveKey({ readEnv: async (name) => env[name] });
 	assert.deepEqual(resolved, { accessToken: "token-value", scope: "GIGACHAT_API_PERS", source: "GIGACHAT_ACCESS_TOKEN" });
 });

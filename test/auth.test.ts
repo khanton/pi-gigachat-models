@@ -110,7 +110,7 @@ test("requestAccessToken rejects a successful response with an empty access toke
 
 test("requestAccessToken reports rejected keys with actionable hints", async () => {
 	const fetchImpl = (async () =>
-		jsonResponse({ error: { message: "Invalid credentials" } }, { status: 401, statusText: "Unauthorized" })) as unknown as typeof globalThis.fetch;
+		jsonResponse("Invalid credentials", { status: 401, statusText: "Unauthorized" })) as unknown as typeof globalThis.fetch;
 
 	await assert.rejects(
 		requestAccessToken({

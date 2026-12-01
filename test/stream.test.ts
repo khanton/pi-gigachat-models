@@ -245,6 +245,17 @@ test("delivers each parsed SSE chunk to onProviderStreamEvent", async () => {
 	assert.deepEqual((observed[0] as { choices: unknown[] }).choices.length, 1);
 });
 
+test("preserves length finish reason in the stream result", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"content":"truncated"},"index":0,"finish_reason":"length"}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "length");
+	assert.equal(message.rawStopReason, "length");
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

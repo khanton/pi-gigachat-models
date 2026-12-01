@@ -34,4 +34,4 @@
 - [x] Cover chat response model fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: when chunks omit a model name, the final response retains the requested model ID.
 - [x] Preserve trailing spaces on an unterminated SSE data line — `src/wire.ts`, `test/wire.test.ts`. Acceptance: final payload whitespace is preserved exactly except for the SSE data-field separator.
 - [x] Test malformed JSON fallback response errors — `src/stream.ts`, `test/stream.test.ts`. Acceptance: non-SSE invalid JSON produces a stable, actionable stream error.
-- [ ] Verify `normalizeFunctionSchema` leaves boolean schemas unchanged — `src/wire.ts`, `test/wire.test.ts`. Acceptance: `true` and `false` schema values survive normalization.
+- [x] Verify `normalizeFunctionSchema` leaves boolean schemas unchanged — `src/wire.ts`, `test/wire.test.ts`. Acceptance: `true` and `false` schema values survive normalization.

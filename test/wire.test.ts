@@ -88,6 +88,17 @@ test("buildFunctions normalizes nullable-only schema unions deterministically", 
 	});
 });
 
+test("buildFunctions preserves boolean JSON Schema values", () => {
+	const tool = {
+		...TOOL,
+		parameters: { type: "object", properties: { enabled: true, disabled: false } },
+	} as Tool;
+	assert.deepEqual(buildFunctions([tool])[0]?.parameters, {
+		type: "object",
+		properties: { enabled: true, disabled: false },
+	});
+});
+
 test("buildMessages puts the prompt first and drops later system messages", () => {
 	const messages = buildMessages({
 		systemPrompt: "You are a helpful assistant.",

@@ -1,0 +1,206 @@
+/**
+ * Tests for Authorization-key handling and access-token management.
+ */
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+	clearTokenCache,
+	createGigaChatAuth,
+	getAccessToken,
+	normalizeAuthorizationKey,
+	requestAccessToken,
+	resolveKey,
+} from "../src/auth.ts";
+
+const AUTH_URL = "https://auth.example/api/v2/oauth";
+
+function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
+	return new Response(JSON.stringify(body), {
+		status: 200,
+		headers: { "Content-Type": "application/json" },
+		...init,
+	});
+}
+
+test("normalizeAuthorizationKey accepts console values and header forms", () => {
+	assert.equal(normalizeAuthorizationKey("  MDEyMzQ1Njc4OTBhYmNkZWY=  "), "MDEyMzQ1Njc4OTBhYmNkZWY=");
+	assert.equal(normalizeAuthorizationKey("Basic MDEyMzQ1Njc4OTBhYmNkZWY="), "MDEyMzQ1Njc4OTBhYmNkZWY=");
+	assert.equal(normalizeAuthorizationKey('"MDEyMzQ1Njc4OTBhYmNkZWY="'), "MDEyMzQ1Njc4OTBhYmNkZWY=");
+});
+
+test("resolveKey prefers the stored credential over the environment", async () => {
+	const env: Record<string, string> = {
+		GIGACHAT_CREDENTIALS: "env-key",
+		GIGACHAT_SCOPE: "GIGACHAT_API_CORP",
+	};
+	const readEnv = async (name: string): Promise<string | undefined> => env[name];
+
+	const stored = await resolveKey({
+		credential: { type: "api_key", key: "stored-key", env: { GIGACHAT_API_SCOPE: "GIGACHAT_API_B2B" } },
+		readEnv,
+	});
+	assert.deepEqual(stored, { authorizationKey: "stored-key", scope: "GIGACHAT_API_B2B", source: "stored Authorization key" });
+
+	const fromEnvironment = await resolveKey({ credential: undefined, readEnv });
+	assert.deepEqual(fromEnvironment, {
+		authorizationKey: "env-key",
+		scope: "GIGACHAT_API_CORP",
+		source: "GIGACHAT_CREDENTIALS",
+	});
+
+	assert.equal(await resolveKey({ credential: undefined, readEnv: async () => undefined }), undefined);
+});
+
+test("resolveKey accepts a ready-made access token", async () => {
+	const env: Record<string, string> = { GIGACHAT_ACCESS_TOKEN: "token-value" };
+	const resolved = await resolveKey({ readEnv: async (name) => env[name] });
+	assert.deepEqual(resolved, { accessToken: "token-value", scope: "GIGACHAT_API_PERS", source: "GIGACHAT_ACCESS_TOKEN" });
+});
+
+test("requestAccessToken sends the documented headers and parses seconds", async () => {
+	clearTokenCache();
+	let captured: { url: string; headers: Headers; body: string } | undefined;
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		captured = {
+			url: String(url),
+			headers: new Headers(init?.headers),
+			body: String(init?.body ?? ""),
+		};
+		return jsonResponse({ access_token: "token", expires_at: 1_700_000_000 });
+	}) as unknown as typeof globalThis.fetch;
+
+	const token = await requestAccessToken({
+		authorizationKey: "auth-key",
+		scope: "GIGACHAT_API_PERS",
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+
+	assert.equal(token.accessToken, "token");
+	assert.equal(token.expiresAt, 1_700_000_000_000);
+	assert.equal(captured?.url, AUTH_URL);
+	assert.equal(captured?.headers.get("authorization"), "Basic auth-key");
+	assert.match(captured?.headers.get("rquid") ?? "", /^[0-9a-f-]{36}$/);
+	assert.match(captured?.headers.get("content-type") ?? "", /application\/x-www-form-urlencoded/);
+	assert.match(captured?.body ?? "", /scope=GIGACHAT_API_PERS/);
+});
+
+test("requestAccessToken rejects a successful response without an access token", async () => {
+	const fetchImpl = (async () => jsonResponse({ expires_at: 1_700_000_000 })) as unknown as typeof globalThis.fetch;
+	await assert.rejects(
+		requestAccessToken({ authorizationKey: "auth-key", scope: "GIGACHAT_API_PERS", authUrl: AUTH_URL, fetchImpl }),
+		/GigaChat token response did not contain access_token/,
+	);
+});
+
+test("requestAccessToken reports rejected keys with actionable hints", async () => {
+	const fetchImpl = (async () =>
+		jsonResponse({ message: "Invalid credentials" }, { status: 401, statusText: "Unauthorized" })) as unknown as typeof globalThis.fetch;
+
+	await assert.rejects(
+		requestAccessToken({
+			authorizationKey: "bad",
+			scope: "GIGACHAT_API_B2B",
+			authUrl: AUTH_URL,
+			fetchImpl,
+		}),
+		(error: Error) => {
+			assert.match(error.message, /401 Unauthorized/);
+			assert.match(error.message, /Invalid credentials/);
+			assert.match(error.message, /Authorization key/);
+			assert.match(error.message, /client certificate/);
+			return true;
+		},
+	);
+});
+
+test("getAccessToken caches tokens and deduplicates concurrent requests", async () => {
+	clearTokenCache();
+	let calls = 0;
+	const fetchImpl = (async () => {
+		calls += 1;
+		return jsonResponse({ access_token: "cached", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+	}) as unknown as typeof globalThis.fetch;
+
+	const options = { authorizationKey: "key", scope: "GIGACHAT_API_PERS" as const, authUrl: AUTH_URL, fetchImpl };
+	const [first, second] = await Promise.all([getAccessToken(options), getAccessToken(options)]);
+	const third = await getAccessToken(options);
+
+	assert.equal(first.accessToken, "cached");
+	assert.equal(second.accessToken, "cached");
+	assert.equal(third.accessToken, "cached");
+	assert.equal(calls, 1);
+});
+test("login prompts for the scope and key, then stores them", async () => {
+	clearTokenCache();
+	const auth = createGigaChatAuth({
+		authUrl: AUTH_URL,
+		fetchImpl: (async () =>
+			jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 })) as unknown as typeof globalThis.fetch,
+	});
+	assert.ok(auth.login);
+
+	const prompts: unknown[] = [];
+	const notices: string[] = [];
+	const answers = ["GIGACHAT_API_B2B", "Basic a2V5LXNlY3JldA=="];
+	const credential = await auth.login(
+		{
+			signal: new AbortController().signal,
+			prompt: async (prompt: { type: string }) => {
+				prompts.push(prompt.type);
+				return answers.shift() ?? "";
+			},
+			notify: (event: { type: string }) => {
+				notices.push(event.type);
+			},
+		} as unknown as Parameters<NonNullable<typeof auth.login>>[0],
+	);
+
+	assert.deepEqual(prompts, ["select", "secret"]);
+	assert.deepEqual(credential, {
+		type: "api_key",
+		key: "a2V5LXNlY3JldA==",
+		env: { GIGACHAT_API_SCOPE: "GIGACHAT_API_B2B" },
+	});
+	assert.ok(notices.includes("progress"));
+	assert.ok(notices.includes("info"));
+});
+
+test("check reports configuration without touching the network", async () => {
+	const auth = createGigaChatAuth({
+		authUrl: AUTH_URL,
+		fetchImpl: (async () => {
+			throw new Error("network must not be used");
+		}) as unknown as typeof globalThis.fetch,
+	});
+	assert.ok(auth.check);
+
+	const ctx = { env: async (name: string) => (name === "GIGACHAT_CREDENTIALS" ? "key" : undefined), fileExists: async () => false };
+	const status = await auth.check({ ctx, signal: new AbortController().signal });
+	assert.deepEqual(status, { type: "api_key", source: "GIGACHAT_CREDENTIALS" });
+});
+
+test("resolve exchanges the Authorization key for a request token", async () => {
+	clearTokenCache();
+	let calls = 0;
+	const auth = createGigaChatAuth({
+		authUrl: AUTH_URL,
+		fetchImpl: (async () => {
+			calls += 1;
+			return jsonResponse({ access_token: "access-token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		}) as unknown as typeof globalThis.fetch,
+	});
+
+	const env: Record<string, string> = { GIGACHAT_CREDENTIALS: "auth-key" };
+	const ctx = { env: async (name: string) => env[name], fileExists: async () => false };
+	const first = await auth.resolve({ ctx, signal: new AbortController().signal });
+	const second = await auth.resolve({ ctx, signal: new AbortController().signal });
+
+	assert.deepEqual(first?.auth, { apiKey: "access-token" });
+	assert.equal(first?.env?.GIGACHAT_API_SCOPE, "GIGACHAT_API_PERS");
+	assert.match(first?.source ?? "", /GigaChat access token/);
+	assert.deepEqual(second?.auth, { apiKey: "access-token" });
+	assert.equal(calls, 1);
+});

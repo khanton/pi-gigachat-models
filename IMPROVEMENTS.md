@@ -6,5 +6,8 @@
 - [x] Document lint and quality commands — `README.md`, `package.json`. Acceptance: Development docs list lint, test, and typecheck commands that run successfully.
 - [x] Assert model discovery reports HTTP failures — `src/models.ts`, `test/models.test.ts`. Acceptance: a 503 `/models` response rejects with its status and status text.
 - [x] Reject malformed successful model catalogs safely — `src/models.ts`, `test/models.test.ts`. Acceptance: non-array `data` does not throw an incidental iteration error and falls back to documented models.
-- [ ] Cover OAuth response missing access token — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a successful response without a non-empty token rejects with an actionable error.
+- [x] Cover OAuth response missing access token — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a successful response without a non-empty token rejects with an actionable error.
 - [ ] Verify `buildModel` output limit metadata — `src/models.ts`, `test/models.test.ts`. Acceptance: every known static model exposes its documented token/output metadata.
+- [ ] Test malformed JSON from `/models` — `src/models.ts`, `test/models.test.ts`. Acceptance: invalid JSON rejects with a clear discovery error instead of a raw parser exception.
+- [ ] Test expired-token refresh boundary — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a cached token inside the expiry safety margin is refreshed rather than reused.
+- [ ] Test missing model ID entries — `src/models.ts`, `test/models.test.ts`. Acceptance: entries without string IDs are ignored while valid entries remain available.

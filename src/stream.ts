@@ -42,15 +42,17 @@ function updateTokenUsageStatus(
 	const total = usage.totalTokens ?? input + output;
 
 	// Если есть fancy footer — обновляем его
-	const hasFancy = typeof (globalThis as any).pi !== 'undefined' && typeof (globalThis as any).pi.fancyFooter === 'object';
+	const pi = (globalThis as typeof globalThis & {
+		pi?: { fancyFooter?: { setLeft?: (text: string) => void } };
+	}).pi;
+	const hasFancy = typeof pi?.fancyFooter === 'object';
 	if (hasFancy && maxTokens > 0) {
 		const inputPct = Math.min(100, Math.floor((input / maxTokens) * 100));
 		const outputPct = Math.min(100, Math.floor((output / maxTokens) * 100));
 		const totalPct = Math.min(100, Math.floor((total / maxTokens) * 100));
 		const footerText = `Tokens: ${inputPct}% in / ${outputPct}% out / ${totalPct}% total`;
 		try {
-			// @ts-ignore — pi.fancyFooter может быть без типов
-			(globalThis as any).pi.fancyFooter.setLeft?.(footerText);
+			pi.fancyFooter?.setLeft?.(footerText);
 		} catch {
 			// ignore
 		}

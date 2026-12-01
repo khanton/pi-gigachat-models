@@ -141,6 +141,18 @@ test("discoverModels includes valid model IDs without a type", async () => {
 	assert.deepEqual(models.map((model) => model.id), ["Legacy-Chat"]);
 });
 
+test("discoverModels normalizes a versioned known ID without its base entry", async () => {
+	const { fetchImpl } = catalogFetch([{ id: "GigaChat-2-Max:2.0.28.2", type: "chat" }]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key-versioned-known" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max"]);
+	assert.equal(models[0]?.name, "GigaChat 2 Max");
+});
+
 test("discoverModels trims whitespace around model IDs", async () => {
 	const { fetchImpl } = catalogFetch([{ id: "  Custom-Chat  ", type: "chat" }]);
 	const models = await discoverModels({

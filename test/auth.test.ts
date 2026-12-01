@@ -206,7 +206,7 @@ test("requestAccessToken rejects whitespace-only access tokens", async () => {
 
 test("requestAccessToken reports rejected keys with actionable hints", async () => {
 	const fetchImpl = (async () =>
-		jsonResponse("Invalid credentials", { status: 401, statusText: "Unauthorized" })) as unknown as typeof globalThis.fetch;
+		jsonResponse({ detail: { message: "Invalid credentials" } }, { status: 401, statusText: "Unauthorized" })) as unknown as typeof globalThis.fetch;
 
 	await assert.rejects(
 		requestAccessToken({

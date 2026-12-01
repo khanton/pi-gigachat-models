@@ -76,6 +76,18 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	assert.equal(models[2]?.contextWindow, 128_000);
 });
 
+test("discoverModels trims whitespace around model IDs", async () => {
+	const { fetchImpl } = catalogFetch([{ id: "  Custom-Chat  ", type: "chat" }]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key-whitespace" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), ["Custom-Chat"]);
+	assert.equal(models[0]?.name, "Custom-Chat");
+});
+
 test("discoverModels excludes non-chat model types and IDs", async () => {
 	const { fetchImpl } = catalogFetch([
 		{ id: "GigaChat-2-Max", type: "chat" },

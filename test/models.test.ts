@@ -115,6 +115,26 @@ test("discoverModels ignores entries without string IDs", async () => {
 	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max"]);
 });
 
+test("discoverModels propagates transport errors from the models endpoint", async () => {
+	const networkError = new Error("connection reset");
+	const fetchImpl = (async (url: string | URL | Request) => {
+		if (String(url).includes("/oauth")) {
+			return jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		}
+		throw networkError;
+	}) as unknown as typeof globalThis.fetch;
+
+	await assert.rejects(
+		discoverModels({
+			credential: { type: "api_key", key: "auth-key-transport-error" },
+			baseUrl: BASE_URL,
+			authUrl: AUTH_URL,
+			fetchImpl,
+		}),
+		(error: Error) => error === networkError,
+	);
+});
+
 test("discoverModels reports HTTP failures from the models endpoint", async () => {
 	const fetchImpl = (async (url: string | URL | Request) =>
 		String(url).includes("/oauth")

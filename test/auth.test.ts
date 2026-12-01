@@ -53,6 +53,13 @@ test("resolveKey prefers the stored credential over the environment", async () =
 	assert.equal(await resolveKey({ credential: undefined, readEnv: async () => undefined }), undefined);
 });
 
+test("resolveKey skips whitespace-only primary credentials", async () => {
+	const env = { GIGACHAT_CREDENTIALS: "   ", GIGACHAT_AUTHORIZATION_KEY: "alias-key" };
+	const resolved = await resolveKey({ readEnv: async (name) => env[name as keyof typeof env] });
+	assert.equal(resolved?.authorizationKey, "alias-key");
+	assert.equal(resolved?.source, "GIGACHAT_AUTHORIZATION_KEY");
+});
+
 test("resolveKey accepts the Authorization-key environment alias", async () => {
 	const resolved = await resolveKey({
 		readEnv: async (name) => name === "GIGACHAT_AUTHORIZATION_KEY" ? "alias-key" : undefined,

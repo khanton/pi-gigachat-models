@@ -118,7 +118,8 @@ export async function resolveKey(options: {
 	for (const name of [ENV.credentials, ENV.authorizationKey]) {
 		const value = await readEnv(name);
 		if (value) {
-			return { authorizationKey: normalizeAuthorizationKey(value), scope, source: name };
+			const authorizationKey = normalizeAuthorizationKey(value);
+			if (authorizationKey) return { authorizationKey, scope, source: name };
 		}
 	}
 

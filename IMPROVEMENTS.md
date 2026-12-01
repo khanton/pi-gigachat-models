@@ -47,3 +47,6 @@
 - [x] Normalize timeout failures from fetch — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a `TimeoutError` becomes the provider's actionable timeout message.
 - [x] Verify `onResponse` receives normalized response headers — `src/stream.ts`, `test/stream.test.ts`. Acceptance: callback sees lower-case header names and values from the HTTP response.
 - [x] Test absent choice finish reason fallback — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a final assistant text chunk without finish reason ends with stop reason `stop`.
+- [x] Verify Authorization-key environment alias resolution — `src/auth.ts`, `test/auth.test.ts`. Acceptance: `GIGACHAT_AUTHORIZATION_KEY` is selected when the primary credentials variable is unset.
+- [ ] Test function result JSON error wrapping — `src/wire.ts`, `test/wire.test.ts`. Acceptance: tool error content containing JSON is wrapped under the error key without losing the original payload.
+- [ ] Verify model discovery preserves model ordering with duplicate unknown IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: first-seen unknown IDs remain ordered and duplicates are emitted once.

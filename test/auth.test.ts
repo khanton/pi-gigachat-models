@@ -53,6 +53,17 @@ test("resolveKey prefers the stored credential over the environment", async () =
 	assert.equal(await resolveKey({ credential: undefined, readEnv: async () => undefined }), undefined);
 });
 
+test("resolveKey accepts the Authorization-key environment alias", async () => {
+	const resolved = await resolveKey({
+		readEnv: async (name) => name === "GIGACHAT_AUTHORIZATION_KEY" ? "alias-key" : undefined,
+	});
+	assert.deepEqual(resolved, {
+		authorizationKey: "alias-key",
+		scope: "GIGACHAT_API_PERS",
+		source: "GIGACHAT_AUTHORIZATION_KEY",
+	});
+});
+
 test("resolveKey accepts a ready-made access token", async () => {
 	const env: Record<string, string> = { GIGACHAT_ACCESS_TOKEN: "token-value" };
 	const resolved = await resolveKey({ readEnv: async (name) => env[name] });

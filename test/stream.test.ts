@@ -362,6 +362,16 @@ test("combines caller abort with request timeout", async () => {
 	assert.equal(message.stopReason, "aborted");
 });
 
+test("retains HTTP status when response body reading fails", async () => {
+	const response = new Response(null, { status: 503, statusText: "Service Unavailable" });
+	response.text = async () => { throw new Error("body stream failed"); };
+	const fetchImpl = (async () => response) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /GigaChat request failed \(503 Service Unavailable\)/);
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

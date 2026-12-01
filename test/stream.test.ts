@@ -330,6 +330,26 @@ test("passes a timeout signal to fetch when timeoutMs is positive", async () => 
 	assert.ok(receivedSignal instanceof AbortSignal);
 });
 
+test("combines caller abort with request timeout", async () => {
+	const controller = new AbortController();
+	let fetchSignal: AbortSignal | null | undefined;
+	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+		fetchSignal = init?.signal;
+		controller.abort();
+		throw fetchSignal?.reason;
+	}) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, {
+		apiKey: "token",
+		fetch: fetchImpl,
+		timeoutMs: 1_000,
+		signal: controller.signal,
+	}).result();
+	assert.ok(fetchSignal instanceof AbortSignal);
+	assert.notEqual(fetchSignal, controller.signal);
+	assert.equal(message.stopReason, "aborted");
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

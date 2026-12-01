@@ -41,3 +41,6 @@
 - [x] Cancel SSE reader when iteration stops early — `src/wire.ts`, `test/wire.test.ts`. Acceptance: breaking from the event generator invokes the underlying stream's cancel callback.
 - [x] Verify configured user agent on model discovery — `src/models.ts`, `test/models.test.ts`. Acceptance: `/models` requests include the exported GigaChat user-agent value.
 - [x] Test auth cache deduplication after failed exchange — `src/auth.ts`, `test/auth.test.ts`. Acceptance: failed in-flight token requests are cleared so a later call can retry.
+- [x] Verify OAuth fallback token lifetime — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a successful response without `expires_at` gets the documented 30-minute fallback TTL.
+- [ ] Test explicit tool choice `none` in requests — `src/wire.ts`, `test/wire.test.ts`. Acceptance: request serialization sends `function_call: "none"` when requested.
+- [ ] Verify `onPayload` transformations reach fetch — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a transformed request payload is the body sent to the chat endpoint.

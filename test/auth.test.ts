@@ -87,6 +87,20 @@ test("requestAccessToken sends the documented headers and parses seconds", async
 	assert.match(captured?.body ?? "", /scope=GIGACHAT_API_PERS/);
 });
 
+test("requestAccessToken uses the documented fallback token lifetime", async () => {
+	clearTokenCache();
+	const before = Date.now();
+	const fetchImpl = (async () => jsonResponse({ access_token: "token" })) as unknown as typeof globalThis.fetch;
+	const token = await requestAccessToken({
+		authorizationKey: "auth-key",
+		scope: "GIGACHAT_API_PERS",
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.ok(token.expiresAt >= before + 30 * 60_000);
+	assert.ok(token.expiresAt <= Date.now() + 30 * 60_000);
+});
+
 test("requestAccessToken preserves millisecond expiry timestamps", async () => {
 	clearTokenCache();
 	const expiresAt = 1_700_000_000_000;

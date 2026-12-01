@@ -270,6 +270,17 @@ test("preserves length finish reason in the stream result", async () => {
 	assert.equal(message.rawStopReason, "length");
 });
 
+test("preserves unknown finish reasons while defaulting stop reason", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"future_reason"}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "stop");
+	assert.equal(message.rawStopReason, "future_reason");
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

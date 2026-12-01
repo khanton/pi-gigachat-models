@@ -86,6 +86,6 @@
 - [x] Verify `onResponse` receives actual status on non-2xx errors — `src/stream.ts`, `test/stream.test.ts`. Acceptance: callback observes the 429 status before the error result.
 - [x] Test discovery model output limits for known model version IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: version-suffixed known IDs retain documented output limits.
 - [x] Normalize scheme prefixes inside surrounding quotes — `src/auth.ts`, `test/auth.test.ts`. Acceptance: quoted `Basic`/`Bearer` headers normalize to the bare key.
-- [ ] Verify unknown finish reasons are surfaced in raw reason metadata — `src/stream.ts`, `test/stream.test.ts`. Acceptance: unrecognized reasons preserve `rawStopReason` while mapping to stop.
+- [x] Verify unknown finish reasons are surfaced in raw reason metadata — `src/stream.ts`, `test/stream.test.ts`. Acceptance: unrecognized reasons preserve `rawStopReason` while mapping to stop.
 - [ ] Test discovery handles model IDs with repeated colons — `src/models.ts`, `test/models.test.ts`. Acceptance: only the first version suffix is removed and the base ID is normalized.
 - [x] Test function content handling of arrays — `src/wire.ts`, `test/wire.test.ts`. Acceptance: valid JSON arrays from tool output are preserved as JSON content.

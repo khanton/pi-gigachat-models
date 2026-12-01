@@ -108,6 +108,17 @@ test("discoverModels preserves first-seen order and deduplicates unknown models"
 	assert.deepEqual(models.map((model) => model.id), ["Custom-B", "Custom-A"]);
 });
 
+test("discoverModels includes valid model IDs without a type", async () => {
+	const { fetchImpl } = catalogFetch([{ id: "Legacy-Chat" }]);
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key-missing-type" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), ["Legacy-Chat"]);
+});
+
 test("discoverModels trims whitespace around model IDs", async () => {
 	const { fetchImpl } = catalogFetch([{ id: "  Custom-Chat  ", type: "chat" }]);
 	const models = await discoverModels({

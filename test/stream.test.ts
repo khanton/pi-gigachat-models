@@ -81,6 +81,16 @@ test("streams text, usage and the response model", async () => {
 	assert.equal(headers.get("authorization"), "Bearer token");
 });
 
+test("handles non-SSE JSON chat responses", async () => {
+	const fetchImpl = (async () => new Response(JSON.stringify({
+		choices: [{ message: { role: "assistant", content: "proxy response" }, finish_reason: "stop" }],
+	}), { status: 200, headers: { "Content-Type": "application/json" } })) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "stop");
+	assert.deepEqual(message.content, [{ type: "text", text: "proxy response" }]);
+});
+
 test("ignores malformed SSE JSON and continues processing later events", async () => {
 	const { fetchImpl } = captureFetch(sseResponse([
 		"data: {not valid json}\n\n",

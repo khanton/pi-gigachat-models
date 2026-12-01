@@ -64,6 +64,10 @@ test("withGigaChatTrust attaches a dispatcher and keeps the rest of the init", (
 test("isTlsTrustError recognises certificate failures and ignores other errors", () => {
 	assert.equal(isTlsTrustError(new Error("fetch failed", { cause: new Error("self-signed certificate in certificate chain") })), true);
 	assert.equal(isTlsTrustError(new Error("unable to get local issuer certificate")), true);
+	assert.equal(
+		isTlsTrustError(new Error("outer", { cause: new Error("middle", { cause: new Error("inner", { cause: new Error("self-signed certificate") }) }) })),
+		true,
+	);
 	assert.equal(isTlsTrustError(new Error("fetch failed", { cause: new Error("ECONNREFUSED") })), false);
 	assert.equal(isTlsTrustError("plain string"), false);
 });

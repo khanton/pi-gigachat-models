@@ -229,6 +229,22 @@ test("defaults to stop when the final assistant chunk omits a finish reason", as
 	assert.deepEqual(message.content, [{ type: "text", text: "complete" }]);
 });
 
+test("delivers each parsed SSE chunk to onProviderStreamEvent", async () => {
+	const { fetchImpl } = captureFetch(sseResponse([
+		'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\n',
+		"data: [DONE]\n\n",
+	]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const observed: unknown[] = [];
+	await streamGigaChat(MODEL, context, {
+		apiKey: "token",
+		fetch: fetchImpl,
+		onProviderStreamEvent: (chunk) => { observed.push(chunk); },
+	}).result();
+	assert.equal(observed.length, 1);
+	assert.deepEqual((observed[0] as { choices: unknown[] }).choices.length, 1);
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

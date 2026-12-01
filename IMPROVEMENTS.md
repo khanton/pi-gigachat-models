@@ -15,5 +15,5 @@
 - [x] Test OAuth `expires_at` millisecond timestamps — `src/auth.ts`, `test/auth.test.ts`. Acceptance: millisecond expiry values are preserved rather than misread as seconds.
 - [x] Verify `GIGACHAT_BASE_URL` trailing-slash normalization — `src/models.ts`, `test/models.test.ts`. Acceptance: discovery requests exactly one `/models` suffix for base URLs with trailing slashes.
 - [x] Verify non-chat model filters — `src/models.ts`, `test/models.test.ts`. Acceptance: embeddings, GigaR, GigaCheck IDs, and `aicheck` types are excluded while chat IDs remain.
-- [ ] Verify empty OAuth access tokens are rejected — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a blank token in an otherwise successful response rejects with the missing-token message.
+- [x] Verify empty OAuth access tokens are rejected — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a blank token in an otherwise successful response rejects with the missing-token message.
 - [ ] Test SSE events containing multiple `data:` lines — `src/wire.ts`, `test/wire.test.ts`. Acceptance: the parser joins consecutive data lines with a newline and preserves them as one event.

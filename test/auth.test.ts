@@ -100,8 +100,8 @@ test("requestAccessToken preserves millisecond expiry timestamps", async () => {
 	assert.equal(token.expiresAt, expiresAt);
 });
 
-test("requestAccessToken rejects a successful response without an access token", async () => {
-	const fetchImpl = (async () => jsonResponse({ expires_at: 1_700_000_000 })) as unknown as typeof globalThis.fetch;
+test("requestAccessToken rejects a successful response with an empty access token", async () => {
+	const fetchImpl = (async () => jsonResponse({ access_token: "", expires_at: 1_700_000_000 })) as unknown as typeof globalThis.fetch;
 	await assert.rejects(
 		requestAccessToken({ authorizationKey: "auth-key", scope: "GIGACHAT_API_PERS", authUrl: AUTH_URL, fetchImpl }),
 		/GigaChat token response did not contain access_token/,

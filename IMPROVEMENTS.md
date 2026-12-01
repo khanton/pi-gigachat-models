@@ -68,3 +68,6 @@
 - [x] Ignore whitespace-only Authorization-key environment values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: blank primary credentials do not override a valid alias or produce an empty key.
 - [x] Verify bearer access token whitespace normalization — `src/auth.ts`, `test/auth.test.ts`. Acceptance: environment token values are trimmed before request resolution.
 - [x] Test discovery behavior for duplicate known models with extra versions — `src/models.ts`, `test/models.test.ts`. Acceptance: versioned known IDs normalize to one canonical model entry.
+- [x] Ignore whitespace-only environment access tokens — `src/auth.ts`, `test/auth.test.ts`. Acceptance: `resolveKey` returns no access token for a whitespace-only env value.
+- [ ] Test model cost metadata for discovered unknown models — `src/models.ts`, `test/models.test.ts`. Acceptance: every cost dimension remains zero for dynamically discovered models.
+- [ ] Verify OAuth requests honor an already-aborted signal — `src/auth.ts`, `test/auth.test.ts`. Acceptance: fetch is never called when token exchange starts with an aborted signal.

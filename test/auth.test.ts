@@ -71,6 +71,11 @@ test("resolveKey accepts the Authorization-key environment alias", async () => {
 	});
 });
 
+test("resolveKey ignores whitespace-only ready-made access tokens", async () => {
+	const resolved = await resolveKey({ readEnv: async (name) => name === "GIGACHAT_ACCESS_TOKEN" ? "   " : undefined });
+	assert.equal(resolved, undefined);
+});
+
 test("resolveKey trims a ready-made access token", async () => {
 	const env: Record<string, string> = { GIGACHAT_ACCESS_TOKEN: "  token-value  " };
 	const resolved = await resolveKey({ readEnv: async (name) => env[name] });

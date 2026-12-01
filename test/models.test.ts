@@ -93,6 +93,22 @@ test("discoverModels excludes non-chat model types and IDs", async () => {
 	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max"]);
 });
 
+test("discoverModels stops before fetching models when already aborted", async () => {
+	const { fetchImpl, urls } = catalogFetch([{ id: "GigaChat-2-Max", type: "chat" }]);
+	const options = {
+		credential: { type: "api_key" as const, key: "auth-key-abort-preflight" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	};
+	await discoverModels(options);
+	const previousRequestCount = urls.length;
+	const controller = new AbortController();
+	controller.abort();
+	await assert.rejects(discoverModels({ ...options, signal: controller.signal }), { name: "AbortError" });
+	assert.equal(urls.length, previousRequestCount);
+});
+
 test("discoverModels normalizes trailing slashes in the request URL", async () => {
 	const { fetchImpl, urls } = catalogFetch([{ id: "GigaChat-2-Max", type: "chat" }]);
 	await discoverModels({

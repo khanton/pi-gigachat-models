@@ -82,4 +82,7 @@
 - [x] Verify tool schemas omit only optional unsupported `exclude` fields — `src/wire.ts`, `test/wire.test.ts`. Acceptance: unrelated schema properties remain after `exclude` union removal.
 - [x] Assert defaults for dynamically discovered model output limits — `src/models.ts`, `test/models.test.ts`. Acceptance: unknown models use the documented 128K context and 8K output defaults.
 - [x] Verify OAuth auth scope form encoding — `src/auth.ts`, `test/auth.test.ts`. Acceptance: the requested scope is encoded as a form field.
+- [x] Avoid cancelling SSE reader after normal EOF — `src/wire.ts`, `test/wire.test.ts`. Acceptance: full consumption reaches EOF without invoking the underlying cancel callback.
+- [ ] Verify `onResponse` receives actual status on non-2xx errors — `src/stream.ts`, `test/stream.test.ts`. Acceptance: callback observes the 429 status before the error result.
+- [ ] Test discovery model output limits for known model version IDs — `src/models.ts`, `test/models.test.ts`. Acceptance: version-suffixed known IDs retain documented output limits.
 - [x] Test function content handling of arrays — `src/wire.ts`, `test/wire.test.ts`. Acceptance: valid JSON arrays from tool output are preserved as JSON content.

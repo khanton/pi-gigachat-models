@@ -236,6 +236,7 @@ test("buildMessages adds a placeholder result when a tool result is missing", ()
 
 test("toFunctionContent passes JSON through, wraps text and errors", () => {
 	assert.equal(toFunctionContent('{"temperature":27}'), '{"temperature":27}');
+	assert.equal(toFunctionContent('[1,2,3]'), '[1,2,3]');
 	assert.deepEqual(JSON.parse(toFunctionContent("plain output")), { result: "plain output" });
 	assert.deepEqual(JSON.parse(toFunctionContent("boom", true)), { error: "boom" });
 	assert.deepEqual(JSON.parse(toFunctionContent('{"code":7}', true)), { error: { code: 7 } });

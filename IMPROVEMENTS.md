@@ -82,4 +82,4 @@
 - [x] Verify tool schemas omit only optional unsupported `exclude` fields — `src/wire.ts`, `test/wire.test.ts`. Acceptance: unrelated schema properties remain after `exclude` union removal.
 - [x] Assert defaults for dynamically discovered model output limits — `src/models.ts`, `test/models.test.ts`. Acceptance: unknown models use the documented 128K context and 8K output defaults.
 - [ ] Verify OAuth auth scope form encoding — `src/auth.ts`, `test/auth.test.ts`. Acceptance: the requested scope is encoded as a form field, including reserved characters if accepted.
-- [ ] Test function content handling of arrays — `src/wire.ts`, `test/wire.test.ts`. Acceptance: valid JSON arrays from tool output are preserved as JSON content.
+- [x] Test function content handling of arrays — `src/wire.ts`, `test/wire.test.ts`. Acceptance: valid JSON arrays from tool output are preserved as JSON content.

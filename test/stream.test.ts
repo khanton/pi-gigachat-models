@@ -295,6 +295,18 @@ test("preserves unknown finish reasons while defaulting stop reason", async () =
 	assert.equal(message.rawStopReason, "future_reason");
 });
 
+test("adds the Russian Trusted CA hint for TLS failures", async () => {
+	const fetchImpl = (async () => {
+		throw new Error("fetch failed", { cause: new Error("self-signed certificate in certificate chain") });
+	}) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /TLS handshake/);
+	assert.match(message.errorMessage ?? "", /Russian Trusted CA/);
+	assert.match(message.errorMessage ?? "", /GIGACHAT_CA_BUNDLE/);
+});
+
 test("normalizes fetch timeout errors", async () => {
 	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });

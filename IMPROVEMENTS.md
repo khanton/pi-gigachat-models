@@ -60,5 +60,5 @@
 - [x] Test HTTP 429 error message in chat stream — `src/stream.ts`, `test/stream.test.ts`. Acceptance: rate-limit responses yield a clear retry-oriented error.
 - [x] Verify bearer access tokens bypass OAuth exchange — `src/auth.ts`, `src/models.ts`, `test/models.test.ts`. Acceptance: supplying `GIGACHAT_ACCESS_TOKEN` results in a single `/models` request and no token endpoint call.
 - [x] Reject whitespace-only OAuth access tokens — `src/auth.ts`, `test/auth.test.ts`. Acceptance: a token containing only spaces is rejected as missing instead of cached.
-- [ ] Test request-header deletion with arbitrary casing — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a differently cased null override removes the default header.
+- [x] Test request-header deletion with arbitrary casing — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a differently cased null override removes the default header.
 - [ ] Verify `onPayload` can intentionally preserve default payload unchanged — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a void callback leaves the original request body intact.

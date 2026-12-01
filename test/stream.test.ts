@@ -328,7 +328,7 @@ test("applies caller header overrides and removes defaults set to null", async (
 	const stream = streamGigaChat(MODEL, context, {
 		apiKey: "token",
 		fetch: fetchImpl,
-		headers: { authorization: "Bearer replacement", "Cache-Control": null },
+		headers: { authorization: "Bearer replacement", "cache-control": null },
 	});
 	await stream.result();
 

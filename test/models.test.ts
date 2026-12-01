@@ -85,6 +85,19 @@ test("discoverModels reports HTTP failures from the models endpoint", async () =
 	);
 });
 
+test("discoverModels falls back when catalog data is not an array", async () => {
+	const { fetchImpl } = stubFetch((url) => url.includes("/oauth")
+		? jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 })
+		: jsonResponse({ data: { id: "GigaChat-2-Max" } }));
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+	assert.deepEqual(models.map((model) => model.id), KNOWN_MODELS.map((model) => model.id));
+});
+
 test("discoverModels falls back to the documented catalog on an empty answer", async () => {
 	const { fetchImpl } = catalogFetch([]);
 	const models = await discoverModels({

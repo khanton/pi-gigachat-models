@@ -115,7 +115,7 @@ test("requestAccessToken sends the documented headers and parses seconds", async
 	assert.equal(captured?.headers.get("authorization"), "Basic auth-key");
 	assert.match(captured?.headers.get("rquid") ?? "", /^[0-9a-f-]{36}$/);
 	assert.match(captured?.headers.get("content-type") ?? "", /application\/x-www-form-urlencoded/);
-	assert.match(captured?.body ?? "", /scope=GIGACHAT_API_PERS/);
+	assert.equal(new URLSearchParams(captured?.body).get("scope"), "GIGACHAT_API_PERS");
 });
 
 test("requestAccessToken does not fetch when already aborted", async () => {

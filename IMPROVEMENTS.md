@@ -27,5 +27,5 @@
 - [x] Verify OAuth request errors include server message details — `src/auth.ts`, `test/auth.test.ts`. Acceptance: nested error bodies expose the actionable message in the thrown error.
 - [x] Test TLS error detection through multiple nested causes — `src/tls.ts`, `test/tls.test.ts`. Acceptance: a certificate error nested within three causes is recognized.
 - [x] Cover JSON fallback responses from chat endpoint — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a non-SSE JSON response produces its text and stop reason without error.
-- [ ] Test empty response bodies from chat endpoint — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a successful response with no body yields a clear error event.
+- [x] Test empty response bodies from chat endpoint — `src/stream.ts`, `test/stream.test.ts`. Acceptance: a successful response with no body yields a clear error event.
 - [ ] Verify request URL normalization for chat completion — `src/stream.ts`, `test/stream.test.ts`. Acceptance: trailing slashes in model base URLs do not produce duplicate slashes before `/chat/completions`.

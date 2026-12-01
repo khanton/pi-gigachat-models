@@ -138,6 +138,14 @@ test("streams function calls with arguments and the functions_state_id", async (
 	assert.deepEqual(body.functions, [{ name: "read", description: "Read a file", parameters: { type: "object" } }]);
 });
 
+test("reports a successful response with no body as an error", async () => {
+	const fetchImpl = (async () => new Response(null, { status: 200 })) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /GigaChat returned an empty response body/);
+});
+
 test("surfaces HTTP failures as error events", async () => {
 	const fetchImpl = (async () =>
 		new Response(JSON.stringify({ message: "Token is expired" }), {

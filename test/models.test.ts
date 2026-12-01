@@ -389,6 +389,24 @@ test("provider refresh stops when stored-model publication is declined", async (
 	assert.equal(fetchCalls, 0);
 });
 
+test("provider refresh skips network access when disabled", async () => {
+	let fetchCalls = 0;
+	const provider = createGigaChatProvider({
+		fetchImpl: (async () => {
+			fetchCalls += 1;
+			return jsonResponse({});
+		}) as unknown as typeof globalThis.fetch,
+	});
+	const refreshModels = provider.refreshModels;
+	assert.ok(refreshModels);
+	await refreshModels({
+		allowNetwork: false,
+		signal: new AbortController().signal,
+		publish: async () => true,
+	} as unknown as Parameters<typeof refreshModels>[0]);
+	assert.equal(fetchCalls, 0);
+});
+
 test("default extension registers the GigaChat provider", () => {
 	let registered: unknown;
 	gigachat({ registerProvider: (provider: unknown) => { registered = provider; } } as unknown as Parameters<typeof gigachat>[0]);

@@ -195,6 +195,14 @@ test("surfaces HTTP failures as error events", async () => {
 	assert.match(message.errorMessage ?? "", /\/login gigachat/);
 });
 
+test("normalizes fetch timeout errors", async () => {
+	const fetchImpl = (async () => { throw new DOMException("timed out", "TimeoutError"); }) as unknown as typeof globalThis.fetch;
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl, timeoutMs: 10 }).result();
+	assert.equal(message.stopReason, "error");
+	assert.match(message.errorMessage ?? "", /GigaChat request timed out/);
+});
+
 test("reports aborted requests", async () => {
 	const controller = new AbortController();
 	controller.abort();

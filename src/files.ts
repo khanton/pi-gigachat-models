@@ -3,14 +3,18 @@
  *
  * GigaChat does not accept inline images: a picture has to be uploaded to
  * `POST {baseUrl}/files` first, and the returned file id is then referenced from
- * the top-level `attachments` array of `/chat/completions`. Uploaded files stay
- * valid for a while, so ids are cached per image content to avoid uploading the
- * same screenshot on every turn.
+ * the `attachments` array of the `messages` entry that carries the picture. A
+ * request-level `attachments` field is ignored without an error, which silently
+ * hides the image from the model. Uploaded files stay valid for a while, so ids
+ * are cached per image content to avoid uploading the same screenshot on every
+ * turn.
  */
 
 import { createHash } from "node:crypto";
 
+import { ENV } from "./constants.ts";
 import { gigaChatHeaders } from "./headers.ts";
+import { isTlsTrustError, withGigaChatTrust } from "./tls.ts";
 
 interface CacheEntry {
 	id: string;
@@ -103,12 +107,29 @@ export async function uploadImage(options: UploadImageOptions): Promise<string> 
 		...(Object.keys(overrides).length > 0 ? { overrides } : {}),
 	});
 
-	const response = await fetchImpl(url, {
-		method: "POST",
-		headers,
-		body: form,
-		...(options.signal ? { signal: options.signal } : {}),
-	});
+	// The upload endpoint sits behind the same Russian Trusted CA as the rest of
+	// the API: without the bundled certificates the request dies in the handshake
+	// with a bare `TypeError: fetch failed`.
+	let response: Response;
+	try {
+		response = await fetchImpl(
+			url,
+			withGigaChatTrust({
+				method: "POST",
+				headers,
+				body: form,
+				...(options.signal ? { signal: options.signal } : {}),
+			}),
+		);
+	} catch (error) {
+		if (isTlsTrustError(error)) {
+			throw new Error(
+				`GigaChat image upload failed during the TLS handshake (${url}). The endpoint uses the Russian Trusted CA; this provider ships it in certs/. If the file is missing, reinstall the package or point ${ENV.caBundle} at a copy of the certificate.`,
+				{ cause: error },
+			);
+		}
+		throw error;
+	}
 
 	const text = await response.text();
 	if (!response.ok) {

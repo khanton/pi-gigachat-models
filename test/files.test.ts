@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { clearFileCache, uploadImage, uploadImages } from "../src/files.ts";
+import { gigaChatDispatcher } from "../src/tls.ts";
 
 const BASE_URL = "https://api.example/v1";
 const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUg==";
@@ -165,4 +166,42 @@ test("uploadImage keeps caller header overrides", async () => {
 	const headers = new Headers(requests[0]?.init.headers);
 	assert.equal(headers.get("x-client-id"), "from-chat");
 	assert.equal(headers.get("accept"), "application/vnd.gigachat+json");
+});
+
+test("uploadImage sends the request through the GigaChat TLS dispatcher", async () => {
+	clearFileCache();
+	const { fetchImpl, requests } = stubFetch(() => jsonResponse({ id: "file-1" }));
+
+	await uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl });
+
+	// Without the dispatcher the upload dies in the TLS handshake: api.giga.chat
+	// is signed by the Russian Trusted CA, which Node does not ship.
+	const init = requests[0]?.init as RequestInit & { dispatcher?: unknown };
+	assert.equal(init.dispatcher, gigaChatDispatcher());
+});
+
+test("uploadImage explains TLS handshake failures", async () => {
+	clearFileCache();
+	const fetchImpl = (async () => {
+		throw new TypeError("fetch failed", {
+			cause: new Error("self-signed certificate in certificate chain"),
+		});
+	}) as unknown as typeof globalThis.fetch;
+
+	await assert.rejects(
+		() => uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl }),
+		/TLS handshake/,
+	);
+});
+
+test("uploadImage rethrows unrelated transport failures", async () => {
+	clearFileCache();
+	const fetchImpl = (async () => {
+		throw new TypeError("fetch failed", { cause: new Error("getaddrinfo ENOTFOUND api.example") });
+	}) as unknown as typeof globalThis.fetch;
+
+	await assert.rejects(
+		() => uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl }),
+		/^TypeError: fetch failed$/,
+	);
 });

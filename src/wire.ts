@@ -19,13 +19,8 @@ import type { Message, Tool, ToolCall, ToolResultMessage } from "@earendil-works
 /** Text used in place of image blocks that are not forwarded as attachments. */
 const IMAGE_PLACEHOLDER = "[image omitted]";
 
-/** Text used in the message whose images travel in the request-level `attachments`. */
+/** Text used in the message whose images travel in its own `attachments` array. */
 const IMAGE_ATTACHED = "[image attached]";
-
-/** One entry of GigaChat's top-level `attachments` array. */
-export interface GigaChatAttachment {
-	file_id: string;
-}
 
 /** An image block taken from a pi transcript, ready to be uploaded. */
 export interface ImageInput {
@@ -49,24 +44,35 @@ export function extractImages(content: unknown): ImageInput[] {
 }
 
 /**
- * Index of the user message whose images should be uploaded for this request.
- *
- * GigaChat carries images in the request-level `attachments` array, not next to
- * the message that mentioned them. The picture therefore has to be re-sent on
- * every later turn, otherwise a follow-up question ("and what is in column
- * three?") reaches the model with no picture at all. The most recent user
- * message that still has images wins; an older picture stays in `attachments`
- * until the user pastes a newer one.
+ * Most images GigaChat accepts in one request; extra pictures are dropped.
+ * The limit is documented alongside the one-image-per-message rule.
  */
-export function findAttachmentImageIndex(messages: readonly Message[]): number {
+export const MAX_IMAGES_PER_REQUEST = 10;
+
+/**
+ * Indexes of the messages whose images should be uploaded for this request.
+ *
+ * GigaChat reads images from the `attachments` array of the message that owns
+ * them, so every picture keeps travelling with the message it came in, and an
+ * older screenshot stays visible on later turns without being re-sent. Pictures
+ * beyond {@link MAX_IMAGES_PER_REQUEST}, counted from the newest message
+ * backwards, are left out.
+ */
+export function findAttachmentImageIndices(messages: readonly Message[]): number[] {
+	const indices: number[] = [];
+	let images = 0;
 	for (let index = messages.length - 1; index >= 0; index--) {
 		const message = messages[index];
 		// A tool result carries pictures too: `read` returns a screenshot as an
 		// image block, and GigaChat must receive it like any pasted picture.
 		if (!message || (message.role !== "user" && message.role !== "toolResult")) continue;
-		if (extractImages(message.content).length > 0) return index;
+		const count = extractImages(message.content).length;
+		if (count === 0) continue;
+		if (images + count > MAX_IMAGES_PER_REQUEST) break;
+		images += count;
+		indices.push(index);
 	}
-	return -1;
+	return indices.reverse();
 }
 
 export interface GigaChatFunctionCall {
@@ -80,6 +86,15 @@ export interface GigaChatMessage {
 	function_call?: GigaChatFunctionCall;
 	functions_state_id?: string;
 	name?: string;
+	/**
+	 * Uploaded file ids for the pictures this very message carries.
+	 *
+	 * GigaChat reads images from the message object, not from the request: the
+	 * array goes next to `content` and holds plain id strings. A request-level
+	 * `attachments` field is ignored without an error, which makes the picture
+	 * silently disappear from the model's view.
+	 */
+	attachments?: string[];
 }
 
 export interface GigaChatFunctionDescription {
@@ -97,7 +112,6 @@ export interface GigaChatRequest {
 	max_tokens?: number;
 	temperature?: number;
 	update_interval?: number;
-	attachments?: GigaChatAttachment[];
 	[key: string]: unknown;
 }
 
@@ -172,8 +186,8 @@ export type ImageTextMode =
 /**
  * Flatten pi content blocks into plain text, dropping thinking blocks.
  *
- * GigaChat carries images in the request-level `attachments` array, so the
- * message that owns those files must not read like a picture was dropped.
+ * A message whose images travel in its own `attachments` array must not read
+ * like a picture was dropped.
  */
 export function blocksToText(content: unknown, options: { images?: ImageTextMode } = {}): string {
 	if (typeof content === "string") return content;
@@ -242,22 +256,30 @@ export function buildMessages(options: {
 	systemPrompt: string;
 	messages: readonly Message[];
 	/**
-	 * Index into `messages` of the message whose images travel in the
-	 * request-level `attachments` array. That message points at the picture
-	 * instead of looking like the image was dropped; every other image becomes
-	 * {@link IMAGE_PLACEHOLDER}.
+	 * Uploaded file ids per index into `messages`. The message they belong to
+	 * carries the first id in its own `attachments` array and points at the picture
+	 * instead of looking like the image was dropped; further ids become `user`
+	 * messages of their own, because a GigaChat message holds a single picture.
+	 * Every image without an id becomes {@link IMAGE_PLACEHOLDER}.
 	 */
-	attachmentsMessageIndex?: number;
+	imageAttachments?: ReadonlyMap<number, readonly string[]>;
 }): GigaChatMessage[] {
 	const result: GigaChatMessage[] = [];
 	const systemPrompt = options.systemPrompt.trim();
 	if (systemPrompt.length > 0) result.push({ role: "system", content: systemPrompt });
 
-	// GigaChat accepts attachments only for the request as a whole, so exactly one
-	// message points at them and every other picture becomes a placeholder.
-	const attachmentsIndex = options.attachmentsMessageIndex ?? -1;
+	// A picture that could not be uploaded for its own message is announced as a
+	// placeholder, so the transcript keeps the hint that something was there.
+	const attachmentsFor = (index: number): string[] => [...(options.imageAttachments?.get(index) ?? [])];
 	const imageMode = (index: number): ImageTextMode =>
-		index === attachmentsIndex ? "attached" : "placeholder";
+		attachmentsFor(index).length > 0 ? "attached" : "placeholder";
+
+	// GigaChat keeps only the first picture of a message and drops the rest
+	// silently, so a message that carried several images gets one id and the
+	// others follow as small user messages of their own.
+	const pushExtraImages = (extras: readonly string[]): void => {
+		for (const id of extras) result.push({ role: "user", content: IMAGE_ATTACHED, attachments: [id] });
+	};
 
 	const consumedResults = new Set<string>();
 
@@ -268,20 +290,28 @@ export function buildMessages(options: {
 		if (message.role === "system") continue; // Folded into the leading system message.
 
 		if (message.role === "user") {
-			const keepsImages = index === attachmentsIndex;
 			const text = blocksToText(message.content, { images: imageMode(index) });
-			const msg: GigaChatMessage = { role: "user", content: text };
-			if (msg.content.length > 0 || keepsImages) result.push(msg);
+			const [primary, ...extras] = attachmentsFor(index);
+			const msg: GigaChatMessage = {
+				role: "user",
+				content: text,
+				...(primary ? { attachments: [primary] } : {}),
+			};
+			if (msg.content.length > 0 || primary) result.push(msg);
+			pushExtraImages(extras);
 			continue;
 		}
 
 		if (message.role === "toolResult") {
 			if (consumedResults.has(message.toolCallId)) continue;
+			const [primary, ...extras] = attachmentsFor(index);
 			result.push({
 				role: "function",
 				content: toolResultContent(message, imageMode(index)),
 				name: message.toolName,
+				...(primary ? { attachments: [primary] } : {}),
 			});
+			pushExtraImages(extras);
 			continue;
 		}
 
@@ -307,11 +337,14 @@ export function buildMessages(options: {
 			if (toolResult) {
 				consumedResults.add(call.id);
 				const toolResultIndex = options.messages.indexOf(toolResult);
+				const [primary, ...extras] = attachmentsFor(toolResultIndex);
 				result.push({
 					role: "function",
 					content: toolResultContent(toolResult, imageMode(toolResultIndex)),
 					name: call.name,
+					...(primary ? { attachments: [primary] } : {}),
 				});
+				pushExtraImages(extras);
 			} else {
 				result.push({
 					role: "function",
@@ -398,27 +431,23 @@ export interface BuildRequestOptions {
 	toolChoice?: "auto" | "none";
 	stream: boolean;
 	samplingParams?: Record<string, unknown>;
-	/** Uploaded file ids for the images selected by {@link findAttachmentImageIndex}. */
-	attachments?: readonly GigaChatAttachment[];
-	/** Index into `messages` of the message whose images are in `attachments`. */
-	attachmentsMessageIndex?: number;
+	/** Uploaded file ids per index into `messages`; see {@link findAttachmentImageIndices}. */
+	imageAttachments?: ReadonlyMap<number, readonly string[]>;
 }
 
 /** Assemble the JSON body for `POST /chat/completions`. */
 export function buildRequest(options: BuildRequestOptions): GigaChatRequest {
 	const functions = options.tools.length > 0 ? buildFunctions(options.tools) : undefined;
-	const attachments = options.attachments?.filter((entry) => entry.file_id.length > 0) ?? [];
 	const request: GigaChatRequest = {
 		model: options.model,
 		messages: buildMessages({
 			systemPrompt: options.systemPrompt,
 			messages: options.messages,
-			...(attachments.length > 0 ? { attachmentsMessageIndex: options.attachmentsMessageIndex ?? -1 } : {}),
+			...(options.imageAttachments ? { imageAttachments: options.imageAttachments } : {}),
 		}),
 		stream: options.stream,
 		update_interval: 0,
 	};
-	if (attachments.length > 0) request.attachments = [...attachments];
 
 	if (functions) {
 		request.functions = functions;

@@ -14,7 +14,7 @@ import {
 	decodeFunctionsStateId,
 	encodeToolSignature,
 	extractImages,
-	findAttachmentImageIndex,
+	findAttachmentImageIndices,
 	iterateSseData,
 	mapFinishReason,
 	normalizeOverflowMessage,
@@ -420,7 +420,7 @@ test("extractImages reads base64 image blocks", () => {
 	assert.deepEqual(extractImages(undefined), []);
 });
 
-test("buildRequest drops the images of the message whose files were uploaded", () => {
+test("buildRequest keeps each picture with its own message", () => {
 	const request = buildRequest({
 		model: "GigaChat-2-Max",
 		systemPrompt: "",
@@ -445,60 +445,159 @@ test("buildRequest drops the images of the message whose files were uploaded", (
 		]),
 		tools: [],
 		stream: true,
-		attachments: [{ file_id: "file-1" }],
-		attachmentsMessageIndex: 2,
+		imageAttachments: new Map([[2, ["file-2"]]]),
 	});
 
-	assert.deepEqual(request.attachments, [{ file_id: "file-1" }]);
+	// Attachments travel on the message itself: a request-level array is ignored
+	// by GigaChat without an error, which silently hides the picture.
+	assert.equal("attachments" in request, false);
 	assert.deepEqual(request.messages, [
 		{ role: "user", content: "Old picture\n[image omitted]" },
 		{ role: "assistant", content: "A cat." },
-		{ role: "user", content: "And this one?\n[image attached]" },
+		{ role: "user", content: "And this one?\n[image attached]", attachments: ["file-2"] },
 	]);
 });
 
-test("findAttachmentImageIndex keeps an older picture attached to a follow-up", () => {
-	const messages = asMessages([
-		{
-			role: "user",
-			content: [
-				{ type: "text", text: "Look at this table" },
-				{ type: "image", data: "IMG", mimeType: "image/png" },
-			],
-			timestamp: 1,
-		},
-		{ role: "assistant", content: [{ type: "text", text: "Three columns." }], timestamp: 2 },
-		{ role: "user", content: [{ type: "text", text: "What is in the third one?" }], timestamp: 3 },
-	]);
-
-	// GigaChat reads request-level attachments only, so the picture has to be
-	// re-sent even though the newest user message carries no image.
-	assert.equal(findAttachmentImageIndex(messages), 0);
-
+test("buildRequest attaches every uploaded picture to its own message", () => {
 	const request = buildRequest({
 		model: "GigaChat-2-Max",
 		systemPrompt: "",
-		messages,
+		messages: asMessages([
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "Look at this table" },
+					{ type: "image", data: "IMG", mimeType: "image/png" },
+				],
+				timestamp: 1,
+			},
+			{ role: "assistant", content: [{ type: "text", text: "Three columns." }], timestamp: 2 },
+			{ role: "user", content: [{ type: "text", text: "What is in the third one?" }], timestamp: 3 },
+		]),
 		tools: [],
 		stream: true,
-		attachments: [{ file_id: "file-1" }],
-		attachmentsMessageIndex: 0,
+		imageAttachments: new Map([[0, ["file-1"]]]),
 	});
 
-	assert.deepEqual(request.attachments, [{ file_id: "file-1" }]);
+	// The older user message keeps its picture, so a follow-up still reaches the
+	// model with the image without re-sending it as a request-level attachment.
 	assert.deepEqual(request.messages, [
-		{ role: "user", content: "Look at this table\n[image attached]" },
+		{ role: "user", content: "Look at this table\n[image attached]", attachments: ["file-1"] },
 		{ role: "assistant", content: "Three columns." },
 		{ role: "user", content: "What is in the third one?" },
 	]);
 });
 
-test("findAttachmentImageIndex ignores transcripts without images", () => {
-	assert.equal(findAttachmentImageIndex(asMessages([{ role: "user", content: "hi", timestamp: 1 }])), -1);
-	assert.equal(findAttachmentImageIndex([]), -1);
+test("buildRequest sends a single picture per message", () => {
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages: asMessages([
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "both screenshots" },
+					{ type: "image", data: "ONE", mimeType: "image/png" },
+					{ type: "image", data: "TWO", mimeType: "image/png" },
+				],
+				timestamp: 1,
+			},
+		]),
+		tools: [],
+		stream: true,
+		imageAttachments: new Map([[0, ["file-1", "file-2"]]]),
+	});
+
+	// A message holds one picture in GigaChat: the second id would be dropped
+	// silently, so it follows in a user message of its own.
+	assert.deepEqual(request.messages, [
+		{ role: "user", content: "both screenshots\n[image attached]\n[image attached]", attachments: ["file-1"] },
+		{ role: "user", content: "[image attached]", attachments: ["file-2"] },
+	]);
 });
 
-test("findAttachmentImageIndex picks up a screenshot returned by the read tool", () => {
+test("buildRequest queues extra pictures of a tool result after the function message", () => {
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages: asMessages([
+			{ role: "user", content: "compare both screenshots", timestamp: 1 },
+			{
+				role: "assistant",
+				content: [{ type: "toolCall", id: "call-1", name: "read", arguments: { path: "shots" } }],
+				timestamp: 2,
+			},
+			{
+				role: "toolResult",
+				toolCallId: "call-1",
+				toolName: "read",
+				content: [
+					{ type: "image", data: "ONE", mimeType: "image/png" },
+					{ type: "image", data: "TWO", mimeType: "image/png" },
+				],
+				isError: false,
+				timestamp: 3,
+			},
+		]),
+		tools: [],
+		stream: true,
+		imageAttachments: new Map([[2, ["file-a", "file-b"]]]),
+	});
+
+	assert.deepEqual(request.messages, [
+		{ role: "user", content: "compare both screenshots" },
+		{ role: "assistant", content: "", function_call: { name: "read", arguments: { path: "shots" } } },
+		{
+			role: "function",
+			content: JSON.stringify({ result: "[image attached]\n[image attached]" }),
+			name: "read",
+			attachments: ["file-a"],
+		},
+		{ role: "user", content: "[image attached]", attachments: ["file-b"] },
+	]);
+});
+
+test("findAttachmentImageIndices ignores transcripts without images", () => {
+	assert.deepEqual(findAttachmentImageIndices(asMessages([{ role: "user", content: "hi", timestamp: 1 }])), []);
+	assert.deepEqual(findAttachmentImageIndices([]), []);
+});
+
+test("findAttachmentImageIndices collects every message that carries a picture", () => {
+	const messages = asMessages([
+		{
+			role: "user",
+			content: [{ type: "image", data: "A", mimeType: "image/png" }],
+			timestamp: 1,
+		},
+		{ role: "assistant", content: [{ type: "text", text: "ok" }], timestamp: 2 },
+		{
+			role: "user",
+			content: [
+				{ type: "text", text: "and these two?" },
+				{ type: "image", data: "B", mimeType: "image/png" },
+				{ type: "image", data: "C", mimeType: "image/png" },
+			],
+			timestamp: 3,
+		},
+	]);
+
+	assert.deepEqual(findAttachmentImageIndices(messages), [0, 2]);
+});
+
+test("findAttachmentImageIndices keeps at most ten pictures", () => {
+	const messages = asMessages(
+		Array.from({ length: 12 }, (_, index) => ({
+			role: "user",
+			content: [{ type: "image", data: `IMG-${index}`, mimeType: "image/png" }],
+			timestamp: index,
+		})),
+	);
+
+	// GigaChat accepts ten images per request; the newest ones win.
+	assert.deepEqual(findAttachmentImageIndices(messages), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+});
+
+test("findAttachmentImageIndices picks up a screenshot returned by the read tool", () => {
 	const messages = asMessages([
 		{ role: "user", content: "look at the screenshot", timestamp: 1 },
 		{
@@ -516,7 +615,7 @@ test("findAttachmentImageIndex picks up a screenshot returned by the read tool",
 		},
 	]);
 
-	assert.equal(findAttachmentImageIndex(messages), 2);
+	assert.deepEqual(findAttachmentImageIndices(messages), [2]);
 
 	const request = buildRequest({
 		model: "GigaChat-2-Max",
@@ -524,11 +623,9 @@ test("findAttachmentImageIndex picks up a screenshot returned by the read tool",
 		messages,
 		tools: [],
 		stream: true,
-		attachments: [{ file_id: "file-shot" }],
-		attachmentsMessageIndex: 2,
+		imageAttachments: new Map([[2, ["file-shot"]]]),
 	});
 
-	assert.deepEqual(request.attachments, [{ file_id: "file-shot" }]);
 	assert.deepEqual(request.messages, [
 		{ role: "user", content: "look at the screenshot" },
 		{
@@ -537,8 +634,13 @@ test("findAttachmentImageIndex picks up a screenshot returned by the read tool",
 			function_call: { name: "read", arguments: { path: "shot.png" } },
 		},
 		// GigaChat function content is a JSON string, so the picture is announced
-		// there while the file id travels in `attachments`.
-		{ role: "function", content: JSON.stringify({ result: "[image attached]" }), name: "read" },
+		// there while the file id travels in the message's own `attachments`.
+		{
+			role: "function",
+			content: JSON.stringify({ result: "[image attached]" }),
+			name: "read",
+			attachments: ["file-shot"],
+		},
 	]);
 });
 
@@ -557,7 +659,7 @@ test("buildRequest keeps the placeholder when nothing was uploaded", () => {
 		stream: true,
 	});
 
-	assert.equal(request.attachments, undefined);
+	assert.equal("attachments" in request, false);
 	assert.equal(request.messages.length, 1);
 	assert.match(String(request.messages[0]?.content), /image omitted/);
 });

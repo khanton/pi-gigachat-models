@@ -140,10 +140,12 @@ service returns additionally are added with documented defaults (128K context,
 GigaChat bills in rubles per million tokens, which pi cannot express in its USD
 cost estimate, so every model reports zero cost. Use the console for spend.
 
-Every model is declared as accepting text and images. GigaChat applies
-attachments to the request as a whole, so only images from the newest user
-message are uploaded; images further back in the history are replaced with an
-`[image omitted …]` note.
+Every model is declared as accepting text and images. GigaChat reads images from
+the `attachments` array of the message that carries them, so each picture stays
+with its own turn and keeps reaching the model on later turns; a message holds
+one picture (further pictures of the same pi message follow as `user` messages)
+and a request holds at most ten, older ones are replaced with an `[image omitted …]`
+note.
 
 ## Capabilities and limits
 
@@ -162,9 +164,13 @@ Supported:
 - `samplingParams` passthrough (`top_p`, `repetition_penalty`, …),
 - image input: attach a picture in pi (`@screenshot.png`, drag-and-drop, or an
   image returned by a tool) and the provider uploads it to `POST /files`, then
-  references the returned file id in the request `attachments`. Uploaded ids
-  are cached per image content for six hours, so a screenshot is sent once even
-  when the history is replayed.
+  lists the returned file id in the `attachments` field of that same message
+  (one picture per message; extra pictures travel in `user` messages of their
+  own, because GigaChat keeps only the first id of a message).
+  Uploaded ids are cached per image content for six hours, so a screenshot is
+  sent once even when the history is replayed; when GigaChat no longer knows a
+  cached id (it answers `422`), the picture is uploaded again and the turn is
+  retried once.
 
 Not supported yet:
 

@@ -595,8 +595,10 @@ test("uploads user images and references them in attachments", async () => {
 	assert.equal(urls[0], "https://api.example/v1/files");
 	assert.equal(urls[1], "https://api.example/v1/chat/completions");
 	const body = bodies[0] as Record<string, unknown>;
-	assert.deepEqual(body.attachments, [{ file_id: "uploaded-1" }]);
-	assert.deepEqual(body.messages, [{ role: "user", content: "What is this?\n[image attached]" }]);
+	assert.equal("attachments" in body, false);
+	assert.deepEqual(body.messages, [
+		{ role: "user", content: "What is this?\n[image attached]", attachments: ["uploaded-1"] },
+	]);
 });
 
 test("re-sends an earlier picture when a follow-up asks about it", async () => {
@@ -634,9 +636,9 @@ test("re-sends an earlier picture when a follow-up asks about it", async () => {
 		"https://api.example/v1/chat/completions",
 	]);
 	const body = bodies[0] as Record<string, unknown>;
-	assert.deepEqual(body.attachments, [{ file_id: "uploaded-1" }]);
+	assert.equal("attachments" in body, false);
 	assert.deepEqual(body.messages, [
-		{ role: "user", content: "What is in this table?\n[image attached]" },
+		{ role: "user", content: "What is in this table?\n[image attached]", attachments: ["uploaded-1"] },
 		{ role: "assistant", content: "Three columns." },
 		{ role: "user", content: "And what is in the third one?" },
 	]);
@@ -676,12 +678,74 @@ test("uploads a screenshot returned by the read tool", async () => {
 
 	assert.deepEqual(urls, ["https://api.example/v1/files", "https://api.example/v1/chat/completions"]);
 	const body = bodies[0] as Record<string, unknown>;
-	assert.deepEqual(body.attachments, [{ file_id: "uploaded-1" }]);
+	assert.equal("attachments" in body, false);
 	assert.deepEqual((body.messages as unknown[]).at(-1), {
 		role: "function",
 		content: JSON.stringify({ result: "[image attached]" }),
 		name: "read",
+		attachments: ["uploaded-1"],
 	});
+});
+
+test("attaches each picture to its own message", async () => {
+	clearFileCache();
+	let upload = 0;
+	const bodies: Record<string, unknown>[] = [];
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		if (String(url).endsWith("/files")) {
+			upload += 1;
+			return new Response(JSON.stringify({ id: `uploaded-${upload}` }), {
+				status: 200,
+				headers: { "Content-Type": "application/json" },
+			});
+		}
+		bodies.push(JSON.parse(String(init?.body)));
+		return sseResponse(['data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\n', "data: [DONE]\n\n"]);
+	}) as unknown as typeof globalThis.fetch;
+
+	const context = normalizeContext({
+		messages: [imageMessage("First", "AAAA"), imageMessage("Second", "BBBB")],
+	});
+
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	assert.deepEqual(bodies[0]?.messages, [
+		{ role: "user", content: "First\n[image attached]", attachments: ["uploaded-1"] },
+		{ role: "user", content: "Second\n[image attached]", attachments: ["uploaded-2"] },
+	]);
+});
+
+test("re-uploads and retries once when GigaChat rejects a cached file id", async () => {
+	clearFileCache();
+	let upload = 0;
+	const chatBodies: unknown[] = [];
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		if (String(url).endsWith("/files")) {
+			upload += 1;
+			return new Response(JSON.stringify({ id: `uploaded-${upload}` }), {
+				status: 200,
+				headers: { "Content-Type": "application/json" },
+			});
+		}
+		chatBodies.push(JSON.parse(String(init?.body)));
+		if (chatBodies.length === 1) {
+			// A file the service already dropped: it answers 422, not 403.
+			return new Response(JSON.stringify({ status: 422, message: "Invalid params" }), {
+				status: 422,
+				headers: { "Content-Type": "application/json" },
+			});
+		}
+		return sseResponse(['data: {"choices":[{"delta":{"content":"A mug"},"index":0,"finish_reason":"stop"}]}\n\n', "data: [DONE]\n\n"]);
+	}) as unknown as typeof globalThis.fetch;
+
+	const context = normalizeContext({ messages: [imageMessage("What is this?", "AAAA")] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	assert.equal(message.stopReason, "stop");
+	assert.equal(upload, 2, "the picture is uploaded again after the rejection");
+	assert.deepEqual((chatBodies[1] as { messages: unknown[] }).messages, [
+		{ role: "user", content: "What is this?\n[image attached]", attachments: ["uploaded-2"] },
+	]);
 });
 
 test("skips the upload when the transcript has no images", async () => {

@@ -78,13 +78,13 @@ import {
 	type GigaChatFunctionCallDelta,
 	buildRequest,
 	extractImages,
-	findAttachmentImageIndex,
+	findAttachmentImageIndices,
 	encodeToolSignature,
 	iterateSseData,
 	mapFinishReason,
 	normalizeOverflowMessage,
 } from "./wire.ts";
-import { uploadImages } from "./files.ts";
+import { clearFileCache, uploadImages } from "./files.ts";
 
 function emptyUsage(): Usage {
 	return {
@@ -385,64 +385,89 @@ export function streamGigaChat(
 			const signal = requestSignal(options);
 			const uploadClientId = configuredClientId();
 
-			// GigaChat takes images as uploaded file ids, not inline blocks, and applies
-			// them to the request as a whole. Re-send the most recent picture on every
-			// later turn so a follow-up question still reaches the model with it.
-			const attachmentsMessageIndex = findAttachmentImageIndex(collapsed.messages);
-			const attachmentMessage =
-				attachmentsMessageIndex >= 0 ? collapsed.messages[attachmentsMessageIndex] : undefined;
-			const images = attachmentMessage ? extractImages(attachmentMessage.content) : [];
-			const attachments =
-				images.length > 0
-					? (
-							await uploadImages(images, {
-								baseUrl: model.baseUrl,
-								apiKey,
-								...(options?.fetch ? { fetchImpl: options.fetch } : {}),
-								...(signal ? { signal } : {}),
-								...(options?.sessionId ? { sessionId: options.sessionId } : {}),
-								...(uploadClientId ? { clientId: uploadClientId } : {}),
-							})
-						).map((fileId) => ({ file_id: fileId }))
-					: [];
+			// GigaChat takes images as uploaded file ids, not inline blocks, and reads
+			// them from the `attachments` array of the message that carried the picture.
+			// Every picture therefore travels with its own message and keeps reaching
+			// the model on later turns without being uploaded again.
+			const uploadImagesInto = async (): Promise<Map<number, readonly string[]>> => {
+				const byMessage = new Map<number, readonly string[]>();
+				for (const messageIndex of findAttachmentImageIndices(collapsed.messages)) {
+					const message = collapsed.messages[messageIndex];
+					if (!message) continue;
+					const images = extractImages(message.content);
+					if (images.length === 0) continue;
+					byMessage.set(
+						messageIndex,
+						await uploadImages(images, {
+							baseUrl: model.baseUrl,
+							apiKey,
+							...(options?.fetch ? { fetchImpl: options.fetch } : {}),
+							...(signal ? { signal } : {}),
+							...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+							...(uploadClientId ? { clientId: uploadClientId } : {}),
+						}),
+					);
+				}
+				return byMessage;
+			};
 
-			const basePayload = buildRequest({
-				model: model.id,
-				systemPrompt,
-				messages: collapsed.messages,
-				tools,
-				maxTokens: options?.maxTokens ?? model.maxTokens,
-				temperature: options?.temperature,
-				toolChoice: options?.toolChoice,
-				samplingParams: options?.samplingParams,
-				stream: true,
-				...(attachments.length > 0 ? { attachments, attachmentsMessageIndex } : {}),
-			});
+			let imageAttachments = await uploadImagesInto();
 
-			const replaced = await options?.onPayload?.(basePayload, model);
-			const payload = replaced === undefined ? basePayload : replaced;
+			const buildPayload = async (): Promise<unknown> => {
+				const basePayload = buildRequest({
+					model: model.id,
+					systemPrompt,
+					messages: collapsed.messages,
+					tools,
+					maxTokens: options?.maxTokens ?? model.maxTokens,
+					temperature: options?.temperature,
+					toolChoice: options?.toolChoice,
+					samplingParams: options?.samplingParams,
+					stream: true,
+					...(imageAttachments.size > 0 ? { imageAttachments } : {}),
+				});
+
+				const replaced = await options?.onPayload?.(basePayload, model);
+				return replaced === undefined ? basePayload : replaced;
+			};
+
+			let payload = await buildPayload();
 
 			const fetchImpl = options?.fetch ?? globalThis.fetch;
 			const url = `${model.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-			let response: Response;
-			try {
-				response = await fetchImpl(
-					url,
-					withGigaChatTrust({
-						method: "POST",
-						headers: requestHeaders(apiKey, options),
-						body: JSON.stringify(payload),
-						...(signal ? { signal } : {}),
-					}),
-				);
-			} catch (error) {
-				if (isTlsTrustError(error)) {
-					throw new Error(
-						`GigaChat request failed during the TLS handshake (${url}). The endpoint uses the Russian Trusted CA; this provider ships it in certs/. If the file is missing, reinstall the package or point ${ENV.caBundle} at a copy of the certificate.`,
-						{ cause: error },
+			const send = async (): Promise<Response> => {
+				try {
+					return await fetchImpl(
+						url,
+						withGigaChatTrust({
+							method: "POST",
+							headers: requestHeaders(apiKey, options),
+							body: JSON.stringify(payload),
+							...(signal ? { signal } : {}),
+						}),
 					);
+				} catch (error) {
+					if (isTlsTrustError(error)) {
+						throw new Error(
+							`GigaChat request failed during the TLS handshake (${url}). The endpoint uses the Russian Trusted CA; this provider ships it in certs/. If the file is missing, reinstall the package or point ${ENV.caBundle} at a copy of the certificate.`,
+							{ cause: error },
+						);
+					}
+					throw error;
 				}
-				throw error;
+			};
+
+			let response = await send();
+
+			// GigaChat answers 422 when it cannot use an attachment id, which happens
+			// once the service has dropped a file we still had cached. Upload again and
+			// retry the turn once instead of failing with an opaque "invalid params".
+			if (response.status === 422 && imageAttachments.size > 0) {
+				await response.body?.cancel();
+				clearFileCache();
+				imageAttachments = await uploadImagesInto();
+				payload = await buildPayload();
+				response = await send();
 			}
 
 			await options?.onResponse?.({ status: response.status, headers: recordHeaders(response.headers) }, model);

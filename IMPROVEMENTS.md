@@ -117,15 +117,17 @@
 - [x] Verify a failing fancy-footer callback cannot break streaming — `src/stream.ts`, `test/stream.test.ts`. Acceptance: usage reporting still returns the completed assistant response when `setLeft` throws.
 - [x] Test malformed OAuth `Retry-After` header values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: control characters do not leak into actionable error output.
 - [ ] Verify streaming continues when a provider event observer throws — `src/stream.ts`, `test/stream.test.ts`. Acceptance: observer exceptions do not lose valid content.
+- [ ] Show why a catalog refresh failed inside Pi's `/model` picker — Pi, not this provider. Acceptance: the picker names the provider together with the provider's error message; from this package the refresh only needs to keep producing the error, so nothing changes here until Pi exposes it.
 
 ## Planned work
 
-Feature work now lives in OpenSpec, not in this file: seven planned changes under
+Feature work now lives in OpenSpec, not in this file: eight planned changes under
 `openspec/changes/` (`add-gigachat-tracing`, `add-gigachat-balance-command`,
 `add-gigachat-image-generation`, `add-gigachat-v2-protocol`,
 `dedupe-gigachat-file-storage`, `validate-gigachat-functions`,
-`document-gigachat-structured-output`). Run `openspec list` for current progress
-and `openspec show <change> --json --deltas-only` for the spec deltas.
+`document-gigachat-structured-output`, `fix-gigachat-catalog-refresh`). Run
+`openspec list` for current progress and `openspec show <change> --json
+--deltas-only` for the spec deltas.
 `add-gigachat-tracing` landed: request ids, session ids and the optional client
 id are sent on every GigaChat REST call (see `src/headers.ts`). Still open in that
 area: nothing — remaining header work belongs to the file-storage change.

@@ -50,6 +50,9 @@ test("uploadImage posts multipart data and returns the file id", async () => {
 	const headers = new Headers(requests[0]?.init.headers);
 	assert.equal(headers.get("authorization"), "Bearer token");
 	assert.equal(headers.get("content-type"), null); // FormData supplies its own boundary.
+	assert.match(String(headers.get("x-request-id")), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+	assert.equal(headers.get("x-session-id"), null);
+	assert.equal(headers.get("x-client-id"), null);
 	const body = requests[0]?.init.body;
 	assert.ok(body instanceof FormData);
 	assert.equal(body.get("purpose"), "general");
@@ -126,4 +129,40 @@ test("extensionFor falls back to jpg for unknown types", async () => {
 	const body = requests[0]?.init.body as FormData;
 	const file = body.get("file") as File;
 	assert.equal(file.name, "image.jpg");
+});
+test("uploadImage forwards the session and client identifiers", async () => {
+	clearFileCache();
+	const { fetchImpl, requests } = stubFetch(() => jsonResponse({ id: "file-1" }));
+
+	await uploadImage({
+		baseUrl: BASE_URL,
+		apiKey: "token",
+		data: PNG_BASE64,
+		mimeType: "image/png",
+		sessionId: "session-7",
+		clientId: "client-7",
+		fetchImpl,
+	});
+
+	const headers = new Headers(requests[0]?.init.headers);
+	assert.equal(headers.get("x-session-id"), "session-7");
+	assert.equal(headers.get("x-client-id"), "client-7");
+});
+
+test("uploadImage keeps caller header overrides", async () => {
+	clearFileCache();
+	const { fetchImpl, requests } = stubFetch(() => jsonResponse({ id: "file-1" }));
+
+	await uploadImage({
+		baseUrl: BASE_URL,
+		apiKey: "token",
+		data: Buffer.from("override").toString("base64"),
+		mimeType: "image/png",
+		headers: { "X-Client-ID": "from-chat", Accept: "application/vnd.gigachat+json" },
+		fetchImpl,
+	});
+
+	const headers = new Headers(requests[0]?.init.headers);
+	assert.equal(headers.get("x-client-id"), "from-chat");
+	assert.equal(headers.get("accept"), "application/vnd.gigachat+json");
 });

@@ -69,7 +69,8 @@ function updateTokenUsageStatus(
 	}
 }
 
-import { ENV, USER_AGENT } from "./constants.ts";
+import { ENV } from "./constants.ts";
+import { gigaChatHeaders } from "./headers.ts";
 import { extractErrorMessage } from "./auth.ts";
 import { isTlsTrustError, withGigaChatTrust } from "./tls.ts";
 import {
@@ -108,20 +109,25 @@ function createAssistantMessage(model: Model<Api>): AssistantMessage {
 	};
 }
 
-function requestHeaders(apiKey: string, overrides: SimpleStreamOptions["headers"]): Record<string, string> {
-	const headers: Record<string, string> = {
-		"Content-Type": "application/json",
-		Accept: "text/event-stream",
-		"Cache-Control": "no-store",
-		"User-Agent": USER_AGENT,
-		Authorization: `Bearer ${apiKey}`,
-	};
-	for (const [name, value] of Object.entries(overrides ?? {})) {
-		const existingName = Object.keys(headers).find((key) => key.toLowerCase() === name.toLowerCase());
-		if (existingName) delete headers[existingName];
-		if (value !== null) headers[name] = value;
-	}
-	return headers;
+/** `X-Client-ID` from the environment; empty values are treated as unset. */
+function configuredClientId(): string | undefined {
+	const value = process.env[ENV.clientId];
+	return value && value.length > 0 ? value : undefined;
+}
+
+function requestHeaders(apiKey: string, options: SimpleStreamOptions | undefined): Record<string, string> {
+	const clientId = configuredClientId();
+	return gigaChatHeaders({
+		apiKey,
+		extra: {
+			"Content-Type": "application/json",
+			Accept: "text/event-stream",
+			"Cache-Control": "no-store",
+		},
+		...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+		...(clientId ? { clientId } : {}),
+		...(options?.headers ? { overrides: options.headers } : {}),
+	});
 }
 
 function recordHeaders(headers: Headers): Record<string, string> {
@@ -376,6 +382,7 @@ export function streamGigaChat(
 			const tools = getCurrentTools(context.messages);
 
 			const signal = requestSignal(options);
+			const uploadClientId = configuredClientId();
 
 			// GigaChat takes images as uploaded file ids, not inline blocks: send the
 			// images of the newest user message through `attachments`.
@@ -389,6 +396,8 @@ export function streamGigaChat(
 								apiKey,
 								...(options?.fetch ? { fetchImpl: options.fetch } : {}),
 								...(signal ? { signal } : {}),
+								...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+								...(uploadClientId ? { clientId: uploadClientId } : {}),
 							})
 						).map((fileId) => ({ file_id: fileId }))
 					: [];
@@ -417,7 +426,7 @@ export function streamGigaChat(
 					url,
 					withGigaChatTrust({
 						method: "POST",
-						headers: requestHeaders(apiKey, options?.headers),
+						headers: requestHeaders(apiKey, options),
 						body: JSON.stringify(payload),
 						...(signal ? { signal } : {}),
 					}),

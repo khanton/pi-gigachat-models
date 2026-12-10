@@ -126,3 +126,6 @@ Feature work now lives in OpenSpec, not in this file: seven planned changes unde
 `dedupe-gigachat-file-storage`, `validate-gigachat-functions`,
 `document-gigachat-structured-output`). Run `openspec list` for current progress
 and `openspec show <change> --json --deltas-only` for the spec deltas.
+`add-gigachat-tracing` landed: request ids, session ids and the optional client
+id are sent on every GigaChat REST call (see `src/headers.ts`). Still open in that
+area: nothing — remaining header work belongs to the file-storage change.

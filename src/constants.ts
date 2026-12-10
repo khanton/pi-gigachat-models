@@ -42,6 +42,8 @@ export const ENV = {
 	authUrl: "GIGACHAT_AUTH_URL",
 	/** Extra PEM files trusted in addition to the bundled Russian Trusted CA. */
 	caBundle: "GIGACHAT_CA_BUNDLE",
+	/** Optional `X-Client-ID`; GigaChat scopes file access to this value. */
+	clientId: "GIGACHAT_CLIENT_ID",
 } as const;
 
 /**

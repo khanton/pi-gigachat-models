@@ -105,10 +105,28 @@ which fails if a bundled file is replaced or corrupted.
 | `GIGACHAT_BASE_URL` | REST root, default `https://api.giga.chat/v1` |
 | `GIGACHAT_AUTH_URL` | OAuth endpoint, default `https://ngw.devices.sberbank.ru:9443/api/v2/oauth` |
 | `GIGACHAT_CA_BUNDLE` | Extra PEM file(s) trusted for GigaChat requests, `:`-separated (`;` on Windows) |
+| `GIGACHAT_CLIENT_ID` | Optional `X-Client-ID`; GigaChat scopes uploaded files to this value |
 
 A stored credential always wins over the environment. `GIGACHAT_BASE_URL` and
 `GIGACHAT_AUTH_URL` are read when the provider is registered (extension load or
-`/reload`); the credential variables are read on every request.
+`/reload`); the credential and client-id variables are read on every request.
+
+## Request tracing
+
+Every request the provider makes to GigaChat carries the identifiers from the
+GigaChat OpenAPI description, so a failing turn can be found in the GigaChat
+console:
+
+| Header | Source |
+|---|---|
+| `X-Request-ID` | a fresh UUIDv4 per HTTP request |
+| `X-Session-ID` | the Pi session id, when Pi provides one |
+| `X-Client-ID` | `GIGACHAT_CLIENT_ID`, when set |
+
+`X-Client-ID` is opt-in because GigaChat then returns uploaded files only to
+requests carrying the same value — including the upload itself. Set it if you
+share one GigaChat account across clients and want their files kept apart; leave
+it unset to keep the default account-wide visibility.
 
 ## Models
 
@@ -175,6 +193,7 @@ Layout:
 | `src/auth.ts` | Authorization-key login, token exchange, token cache |
 | `src/models.ts` | model catalog and `GET /models` discovery |
 | `src/tls.ts` | Russian Trusted CA trust and the per-request undici dispatcher |
+| `src/headers.ts` | request headers shared by every GigaChat REST call |
 | `src/wire.ts` | pi transcript → GigaChat messages, SSE parsing, finish reasons |
 | `src/files.ts` | image upload to `POST /files`, file-id cache |
 | `src/stream.ts` | `streamSimple` implementation and event emission |

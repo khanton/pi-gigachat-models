@@ -10,7 +10,7 @@
 
 import { createHash } from "node:crypto";
 
-import { USER_AGENT } from "./constants.ts";
+import { gigaChatHeaders } from "./headers.ts";
 
 interface CacheEntry {
 	id: string;
@@ -64,6 +64,10 @@ export interface UploadImageOptions {
 	mimeType: string;
 	/** Extra headers copied from the chat request (authorization is set here). */
 	headers?: Record<string, string>;
+	/** Pi session id forwarded as `X-Session-ID`. */
+	sessionId?: string;
+	/** `X-Client-ID`; GigaChat scopes stored files to this value. */
+	clientId?: string;
 	/** Injection point for tests. */
 	fetchImpl?: typeof globalThis.fetch;
 	signal?: AbortSignal;
@@ -86,15 +90,18 @@ export async function uploadImage(options: UploadImageOptions): Promise<string> 
 
 	const url = `${options.baseUrl.replace(/\/+$/, "")}/files`;
 	const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-	const headers: Record<string, string> = {
-		Accept: "application/json",
-		"User-Agent": USER_AGENT,
-		Authorization: `Bearer ${options.apiKey}`,
-	};
+	const overrides: Record<string, string | null> = {};
 	for (const [name, value] of Object.entries(options.headers ?? {})) {
 		if (name.toLowerCase() === "content-type") continue; // FormData sets its own boundary.
-		headers[name] = value;
+		overrides[name] = value;
 	}
+	const headers = gigaChatHeaders({
+		apiKey: options.apiKey,
+		extra: { Accept: "application/json" },
+		...(options.sessionId ? { sessionId: options.sessionId } : {}),
+		...(options.clientId ? { clientId: options.clientId } : {}),
+		...(Object.keys(overrides).length > 0 ? { overrides } : {}),
+	});
 
 	const response = await fetchImpl(url, {
 		method: "POST",

@@ -13,7 +13,8 @@
 import type { Model } from "@earendil-works/pi-ai";
 
 import { getAccessToken, normalizeAuthorizationKey, readProcessEnv, resolveKey } from "./auth.ts";
-import { API_ID, DEFAULT_AUTH_URL, DEFAULT_BASE_URL, ENV, PROVIDER_ID, USER_AGENT } from "./constants.ts";
+import { API_ID, DEFAULT_AUTH_URL, DEFAULT_BASE_URL, ENV, PROVIDER_ID } from "./constants.ts";
+import { gigaChatHeaders } from "./headers.ts";
 import { withGigaChatTrust } from "./tls.ts";
 
 export type GigaChatChatModel = Model<typeof API_ID>;
@@ -129,7 +130,7 @@ export async function discoverModels(options: DiscoverModelsOptions = {}): Promi
 		`${baseUrl.replace(/\/+$/, "")}/models`,
 		withGigaChatTrust({
 			method: "GET",
-			headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`, "User-Agent": USER_AGENT },
+			headers: gigaChatHeaders({ apiKey: accessToken, extra: { Accept: "application/json" } }),
 			signal: options.signal,
 		}),
 	);

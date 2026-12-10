@@ -496,6 +496,49 @@ test("applies caller header overrides and removes defaults set to null", async (
 	assert.equal(headers.has("cache-control"), false);
 });
 
+test("sends tracing headers with the session id from the caller", async () => {
+	const { fetchImpl, requests } = captureFetch(sseResponse(["data: [DONE]\n\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat(MODEL, context, {
+		apiKey: "token",
+		fetch: fetchImpl,
+		sessionId: "session-42",
+	}).result();
+
+	const headers = new Headers(requests[0]?.headers);
+	assert.match(String(headers.get("x-request-id")), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+	assert.equal(headers.get("x-session-id"), "session-42");
+	assert.equal(headers.get("x-client-id"), null);
+});
+
+test("generates a fresh request id per chat request", async () => {
+	const { fetchImpl, requests } = captureFetch(sseResponse(["data: [DONE]\n\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	const first = new Headers(requests[0]?.headers).get("x-request-id");
+	const second = new Headers(requests[1]?.headers).get("x-request-id");
+	assert.ok(first && second);
+	assert.notEqual(first, second);
+	assert.equal(new Headers(requests[0]?.headers).get("x-session-id"), null);
+});
+
+test("sends the configured client id from the environment", async (t) => {
+	const previous = process.env.GIGACHAT_CLIENT_ID;
+	process.env.GIGACHAT_CLIENT_ID = "client-env";
+	t.after(() => {
+		if (previous === undefined) delete process.env.GIGACHAT_CLIENT_ID;
+		else process.env.GIGACHAT_CLIENT_ID = previous;
+	});
+
+	const { fetchImpl, requests } = captureFetch(sseResponse(["data: [DONE]\n\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	assert.equal(new Headers(requests[0]?.headers).get("x-client-id"), "client-env");
+});
+
 test("requires an access token", async () => {
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
 	const message = await streamGigaChat(MODEL, context, {}).result();
@@ -566,6 +609,42 @@ test("skips the upload when the transcript has no images", async () => {
 	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
 
 	assert.deepEqual(urls, ["https://api.example/v1/chat/completions"]);
+});
+
+test("forwards the session and client identifiers to the upload", async (t) => {
+	const previous = process.env.GIGACHAT_CLIENT_ID;
+	process.env.GIGACHAT_CLIENT_ID = "client-upload";
+	t.after(() => {
+		if (previous === undefined) delete process.env.GIGACHAT_CLIENT_ID;
+		else process.env.GIGACHAT_CLIENT_ID = previous;
+	});
+	clearFileCache();
+
+	const uploadHeaders: Headers[] = [];
+	const chatHeaders: Headers[] = [];
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		const target = String(url);
+		if (target.endsWith("/files")) {
+			uploadHeaders.push(new Headers(init?.headers));
+			return new Response(JSON.stringify({ id: "uploaded-1" }), {
+				status: 200,
+				headers: { "Content-Type": "application/json" },
+			});
+		}
+		chatHeaders.push(new Headers(init?.headers));
+		return sseResponse([
+			'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\n',
+			"data: [DONE]\n\n",
+		]);
+	}) as unknown as typeof globalThis.fetch;
+
+	const context = normalizeContext({ messages: [imageMessage("see", "AAAA")] });
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl, sessionId: "session-up" }).result();
+
+	assert.equal(uploadHeaders[0]?.get("x-session-id"), "session-up");
+	assert.equal(uploadHeaders[0]?.get("x-client-id"), "client-upload");
+	assert.equal(chatHeaders[0]?.get("x-client-id"), "client-upload");
+	assert.ok(uploadHeaders[0]?.get("x-request-id"));
 });
 
 test("reports an upload failure as a stream error", async () => {

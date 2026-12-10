@@ -121,6 +121,26 @@ test("discoverModels sends the configured user agent", async () => {
 	assert.equal(modelRequestAccept, "application/json");
 });
 
+test("discoverModels sends a traceable request id", async () => {
+	let modelRequestId: string | null = null;
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		if (String(url).includes("/oauth")) {
+			return jsonResponse({ access_token: "token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		}
+		modelRequestId = new Headers(init?.headers).get("x-request-id");
+		return jsonResponse({ data: [{ id: "GigaChat-2-Max", type: "chat" }] });
+	}) as unknown as typeof globalThis.fetch;
+
+	await discoverModels({
+		credential: { type: "api_key", key: "auth-key-request-id" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+
+	assert.match(String(modelRequestId), /^[0-9a-f-]{36}$/i);
+});
+
 test("discoverModels preserves first-seen order and deduplicates unknown models", async () => {
 	const { fetchImpl } = catalogFetch([
 		{ id: "Custom-B", type: "chat" },

@@ -211,19 +211,31 @@ Run these commands from the repository root:
 
 ```bash
 npm login --registry=https://registry.npmjs.org/
-npm run prepublishOnly  # typecheck, lint and tests
-npm pack --dry-run     # inspect files before publishing
-npm publish            # repeats checks via prepublishOnly
+npm run typecheck && npm run lint && npm test  # same checks as prepublishOnly
+npm pack --dry-run     # inspect the file list before publishing
+npm publish            # repeats the checks via prepublishOnly
 ```
 
-The published package includes `src/`, `certs/`, `README.md` and `LICENSE`.
-Pi loads `src/index.ts` through the `pi.extensions` manifest; no `dist/` is
-needed. The `pi-package` keyword enables discovery in the
+The published package includes `src/`, `certs/`, `README.md`, `CHANGELOG.md` and
+`LICENSE`. Pi loads `src/index.ts` through the `pi.extensions` manifest; no
+`dist/` is needed. The `pi-package` keyword enables discovery in the
 [Pi package catalog](https://pi.dev/packages) after npm indexing.
 
-For subsequent releases, increment `version` in `package.json` before publishing;
-npm does not allow overwriting an existing version. Do not include credentials
-or private keys in the package. The bundled CA certificates are public.
+Release checklist for the next version:
+
+1. `npm version <major|minor|patch> --no-git-tag-version` — updates
+   `package.json` and `package-lock.json`; npm does not allow overwriting a
+   published version,
+2. keep `USER_AGENT` in `src/constants.ts` in step with the version,
+3. add the release to `CHANGELOG.md` and check that `README.md` still matches
+   the behaviour,
+4. commit, `git tag v<version>`, `git push --follow-tags`,
+5. `npm publish`, then archive the OpenSpec change whose work this release
+   completes (`openspec archive <name>`), so `openspec/specs/` becomes the
+   source of truth.
+
+Do not include credentials or private keys in the package. The bundled CA
+certificates are public.
 
 ## Troubleshooting
 
@@ -231,8 +243,8 @@ or private keys in the package. The bundled CA certificates are public.
   instead of the Base64 Authorization key from the console.
 - **`fetch failed` / `self-signed certificate in certificate chain`** — the TLS
   trust for the Russian Trusted CA did not apply. Check that `certs/` is present
-  next to `src/`, or point `GIGACHAT_CA_BUNDLE` at a copy of
-  `russian_trusted_root_ca_pem.crt`. The error message names the missing file.
+  next to `src/` (or point `GIGACHAT_CA_BUNDLE` at a copy of
+  `certs/russian-trusted-root-ca.pem`). The error message names the missing file.
 - **`401` while chatting** — the token expired and could not be renewed; run
   `/login gigachat` again.
 - **`429 Too many requests`** — GigaChat quotas per second are low; retry, or

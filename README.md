@@ -6,7 +6,7 @@ GigaChat provider (models and chat completions) for [pi](https://pi.dev). The pa
 Authorization-key login (`/login gigachat`), live model discovery, SSE token
 streaming and function calling.
 
-**Published to npm:** `npm install pi-gigachat-models`
+**Install in Pi:** `pi install npm:pi-gigachat-models`
 
 The wire protocol follows the public GigaChat OpenAPI description:
 <https://developers.sber.ru/docs/files/openapi/gigachat/api.yml>
@@ -14,12 +14,11 @@ The wire protocol follows the public GigaChat OpenAPI description:
 ## Install
 
 ```bash
-# Install from npm (published)
-npm install pi-gigachat-models
-
-# Or with pi
 pi install npm:pi-gigachat-models
 ```
+
+Requires Node.js >=22.19.0 and Pi. TypeScript sources are loaded directly by Pi;
+no build step is required.
 
 ## Sign in
 
@@ -123,6 +122,11 @@ service returns additionally are added with documented defaults (128K context,
 GigaChat bills in rubles per million tokens, which pi cannot express in its USD
 cost estimate, so every model reports zero cost. Use the console for spend.
 
+Every model is declared as accepting text and images. GigaChat applies
+attachments to the request as a whole, so only images from the newest user
+message are uploaded; images further back in the history are replaced with an
+`[image omitted …]` note.
+
 ## Capabilities and limits
 
 Supported:
@@ -137,13 +141,15 @@ Supported:
   call context,
 - aborting a request, request timeouts (`timeoutMs`), context-overflow
   normalization so pi can compact, and clear `401`/`429` error messages,
-- `samplingParams` passthrough (`top_p`, `repetition_penalty`, …).
+- `samplingParams` passthrough (`top_p`, `repetition_penalty`, …),
+- image input: attach a picture in pi (`@screenshot.png`, drag-and-drop, or an
+  image returned by a tool) and the provider uploads it to `POST /files`, then
+  references the returned file id in the request `attachments`. Uploaded ids
+  are cached per image content for six hours, so a screenshot is sent once even
+  when the history is replayed.
 
 Not supported yet:
 
-- **image input** — GigaChat expects uploaded file ids in `attachments`, so
-  models are declared text-only and image blocks are replaced with a
-  `[image omitted]` note,
 - parallel tool calls in a single turn (`GigaChat-3-Ultra` only, v2 protocol) —
   an assistant turn with several tool calls is replayed as one
   `function_call` + `function` pair per call,
@@ -172,6 +178,26 @@ Layout:
 | `src/wire.ts` | pi transcript → GigaChat messages, SSE parsing, finish reasons |
 | `src/stream.ts` | `streamSimple` implementation and event emission |
 | `certs/` | Bundled Russian Trusted Root CA and Sub CA (public certificates) |
+
+## Publishing
+
+Run these commands from the repository root:
+
+```bash
+npm login --registry=https://registry.npmjs.org/
+npm run prepublishOnly  # typecheck, lint and tests
+npm pack --dry-run     # inspect files before publishing
+npm publish            # repeats checks via prepublishOnly
+```
+
+The published package includes `src/`, `certs/`, `README.md` and `LICENSE`.
+Pi loads `src/index.ts` through the `pi.extensions` manifest; no `dist/` is
+needed. The `pi-package` keyword enables discovery in the
+[Pi package catalog](https://pi.dev/packages) after npm indexing.
+
+For subsequent releases, increment `version` in `package.json` before publishing;
+npm does not allow overwriting an existing version. Do not include credentials
+or private keys in the package. The bundled CA certificates are public.
 
 ## Troubleshooting
 

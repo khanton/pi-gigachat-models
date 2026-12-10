@@ -1,6 +1,6 @@
 {
   "name": "pi-gigachat-models",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "GigaChat provider for pi: Authorization-key login, streaming chat completions and function calling",
   "type": "module",
   "license": "MIT",
@@ -24,7 +24,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test test/*.test.ts",
     "coverage": "node --experimental-test-coverage --test test/*.test.ts",
-    "lint": "eslint src test"
+    "lint": "eslint src test",
+    "prepublishOnly": "npm run typecheck && npm run lint && npm test"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
@@ -42,15 +43,19 @@
   "dependencies": {
     "undici": "^8.12.4"
   },
-  "main": "eslint.config.js",
-  "directories": {
-    "test": "test"
+  "main": "./src/index.ts",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/khanton/pi-gigachat-models.git"
   },
-  "author": "",
+  "author": "Anton Kholodkov <khanton@yandex.ru>",
   "bugs": {
     "url": "https://github.com/khanton/pi-gigachat-models/issues"
   },

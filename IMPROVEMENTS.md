@@ -121,13 +121,15 @@
 
 ## Planned work
 
-Feature work now lives in OpenSpec, not in this file: eight planned changes under
+Feature work now lives in OpenSpec, not in this file: seven planned changes under
 `openspec/changes/` (`add-gigachat-tracing`, `add-gigachat-balance-command`,
 `add-gigachat-image-generation`, `add-gigachat-v2-protocol`,
 `dedupe-gigachat-file-storage`, `validate-gigachat-functions`,
-`document-gigachat-structured-output`, `fix-gigachat-catalog-refresh`). Run
-`openspec list` for current progress and `openspec show <change> --json
---deltas-only` for the spec deltas.
+`document-gigachat-structured-output`). Run `openspec list` for current progress
+and `openspec show <change> --json --deltas-only` for the spec deltas.
 `add-gigachat-tracing` landed: request ids, session ids and the optional client
 id are sent on every GigaChat REST call (see `src/headers.ts`). Still open in that
 area: nothing — remaining header work belongs to the file-storage change.
+`fix-gigachat-catalog-refresh` shipped in 0.4.1 and is archived: the discovered
+catalog now refreshes with the credential pi resolved, and the behaviour lives in
+`openspec/specs/gigachat-model-catalog/`.

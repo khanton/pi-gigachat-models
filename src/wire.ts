@@ -16,8 +16,34 @@
 
 import type { Message, Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
 
-/** Text used in place of image blocks, which this provider does not forward. */
-const IMAGE_PLACEHOLDER = "[image omitted: the GigaChat provider sends text only]";
+/** Text used in place of image blocks that are not forwarded as attachments. */
+const IMAGE_PLACEHOLDER = "[image omitted: this provider forwards images only from the latest user message]";
+
+/** One entry of GigaChat's top-level `attachments` array. */
+export interface GigaChatAttachment {
+	file_id: string;
+}
+
+/** An image block taken from a pi transcript, ready to be uploaded. */
+export interface ImageInput {
+	data: string;
+	mimeType: string;
+}
+
+/** Collect image blocks that can be uploaded as GigaChat attachments. */
+export function extractImages(content: unknown): ImageInput[] {
+	if (!Array.isArray(content)) return [];
+	const images: ImageInput[] = [];
+	for (const block of content) {
+		if (!block || typeof block !== "object") continue;
+		const record = block as Record<string, unknown>;
+		if (record.type !== "image") continue;
+		const data = typeof record.data === "string" ? record.data : undefined;
+		const mimeType = typeof record.mimeType === "string" ? record.mimeType : "image/jpeg";
+		if (data) images.push({ data, mimeType });
+	}
+	return images;
+}
 
 export interface GigaChatFunctionCall {
 	name: string;
@@ -47,6 +73,7 @@ export interface GigaChatRequest {
 	max_tokens?: number;
 	temperature?: number;
 	update_interval?: number;
+	attachments?: GigaChatAttachment[];
 	[key: string]: unknown;
 }
 
@@ -109,8 +136,13 @@ export function decodeFunctionsStateId(signature: string | undefined): string | 
 	}
 }
 
-/** Flatten pi content blocks into plain text, dropping thinking blocks. */
-export function blocksToText(content: unknown): string {
+/**
+ * Flatten pi content blocks into plain text, dropping thinking blocks.
+ *
+ * `omitImages` is used for the message whose images travel as attachments: it
+ * keeps the placeholder out of the text the model reads next to the picture.
+ */
+export function blocksToText(content: unknown, options: { omitImages?: boolean } = {}): string {
 	if (typeof content === "string") return content;
 	if (!Array.isArray(content)) return "";
 	const parts: string[] = [];
@@ -119,7 +151,7 @@ export function blocksToText(content: unknown): string {
 		const record = block as Record<string, unknown>;
 		if (record.type === "text" && typeof record.text === "string") {
 			parts.push(record.text);
-		} else if (record.type === "image") {
+		} else if (record.type === "image" && !options.omitImages) {
 			parts.push(IMAGE_PLACEHOLDER);
 		}
 	}
@@ -175,10 +207,23 @@ function findToolResult(messages: readonly Message[], start: number, toolCallId:
 export function buildMessages(options: {
 	systemPrompt: string;
 	messages: readonly Message[];
+	/** True when the latest user message's images are sent in `attachments`. */
+	imagesAsAttachments?: boolean;
 }): GigaChatMessage[] {
 	const result: GigaChatMessage[] = [];
 	const systemPrompt = options.systemPrompt.trim();
 	if (systemPrompt.length > 0) result.push({ role: "system", content: systemPrompt });
+
+	// GigaChat accepts attachments only for the request as a whole, so only the
+	// newest user message keeps its images; older ones fall back to a placeholder.
+	let lastUserIndex = -1;
+	for (let index = options.messages.length - 1; index >= 0; index--) {
+		if (options.messages[index]?.role === "user") {
+			lastUserIndex = index;
+			break;
+		}
+	}
+	const omitImages = options.imagesAsAttachments === true;
 
 	const consumedResults = new Set<string>();
 
@@ -189,8 +234,10 @@ export function buildMessages(options: {
 		if (message.role === "system") continue; // Folded into the leading system message.
 
 		if (message.role === "user") {
-			const text = blocksToText(message.content).trim();
-			if (text.length > 0) result.push({ role: "user", content: text });
+			const keepImages = omitImages && index === lastUserIndex;
+			const text = blocksToText(message.content, { omitImages: keepImages });
+			const msg: GigaChatMessage = { role: "user", content: text };
+			if (msg.content.length > 0 || keepImages) result.push(msg);
 			continue;
 		}
 
@@ -308,17 +355,25 @@ export interface BuildRequestOptions {
 	toolChoice?: "auto" | "none";
 	stream: boolean;
 	samplingParams?: Record<string, unknown>;
+	/** Uploaded file ids for the latest user message's images. */
+	attachments?: readonly GigaChatAttachment[];
 }
 
 /** Assemble the JSON body for `POST /chat/completions`. */
 export function buildRequest(options: BuildRequestOptions): GigaChatRequest {
 	const functions = options.tools.length > 0 ? buildFunctions(options.tools) : undefined;
+	const attachments = options.attachments?.filter((entry) => entry.file_id.length > 0) ?? [];
 	const request: GigaChatRequest = {
 		model: options.model,
-		messages: buildMessages({ systemPrompt: options.systemPrompt, messages: options.messages }),
+		messages: buildMessages({
+			systemPrompt: options.systemPrompt,
+			messages: options.messages,
+			imagesAsAttachments: attachments.length > 0,
+		}),
 		stream: options.stream,
 		update_interval: 0,
 	};
+	if (attachments.length > 0) request.attachments = [...attachments];
 
 	if (functions) {
 		request.functions = functions;

@@ -1,0 +1,129 @@
+/**
+ * Tests for the GigaChat image upload helper.
+ */
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { clearFileCache, uploadImage, uploadImages } from "../src/files.ts";
+
+const BASE_URL = "https://api.example/v1";
+const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUg==";
+
+interface Captured {
+	url: string;
+	init: RequestInit;
+}
+
+function stubFetch(handler: (url: string, init: RequestInit) => Response): {
+	fetchImpl: typeof globalThis.fetch;
+	requests: Captured[];
+} {
+	const requests: Captured[] = [];
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		const target = String(url);
+		requests.push({ url: target, init: init ?? {} });
+		return handler(target, init ?? {});
+	}) as unknown as typeof globalThis.fetch;
+	return { fetchImpl, requests };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+	return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+test("uploadImage posts multipart data and returns the file id", async () => {
+	clearFileCache();
+	const { fetchImpl, requests } = stubFetch(() => jsonResponse({ id: "file-1" }));
+
+	const id = await uploadImage({
+		baseUrl: `${BASE_URL}/`,
+		apiKey: "token",
+		data: PNG_BASE64,
+		mimeType: "image/png",
+		fetchImpl,
+	});
+
+	assert.equal(id, "file-1");
+	assert.equal(requests.length, 1);
+	assert.equal(requests[0]?.url, `${BASE_URL}/files`);
+	const headers = new Headers(requests[0]?.init.headers);
+	assert.equal(headers.get("authorization"), "Bearer token");
+	assert.equal(headers.get("content-type"), null); // FormData supplies its own boundary.
+	const body = requests[0]?.init.body;
+	assert.ok(body instanceof FormData);
+	assert.equal(body.get("purpose"), "general");
+	const file = body.get("file");
+	assert.ok(file instanceof Blob);
+	assert.equal(file.type, "image/png");
+	assert.equal(file.size, Buffer.from(PNG_BASE64, "base64").length);
+});
+
+test("uploadImage caches ids per image content", async () => {
+	clearFileCache();
+	const { fetchImpl, requests } = stubFetch(() => jsonResponse({ id: "file-1" }));
+
+	const first = await uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl });
+	const second = await uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl });
+	const other = await uploadImage({
+		baseUrl: BASE_URL,
+		apiKey: "token",
+		data: Buffer.from("second image").toString("base64"),
+		mimeType: "image/png",
+		fetchImpl,
+	});
+
+	assert.equal(first, "file-1");
+	assert.equal(second, "file-1");
+	assert.equal(other, "file-1");
+	assert.equal(requests.length, 2, "the identical image is uploaded once");
+});
+
+test("uploadImage reports rejected uploads", async () => {
+	clearFileCache();
+	const { fetchImpl } = stubFetch(() => jsonResponse({ message: "bad image" }, 400));
+
+	await assert.rejects(
+		() => uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl }),
+		/GigaChat rejected the image upload \(400/,
+	);
+});
+
+test("uploadImage rejects responses without an id", async () => {
+	clearFileCache();
+	const { fetchImpl } = stubFetch(() => jsonResponse({ ok: true }));
+
+	await assert.rejects(
+		() => uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl }),
+		/without a file id/,
+	);
+});
+
+test("uploadImages keeps the input order", async () => {
+	clearFileCache();
+	let call = 0;
+	const { fetchImpl } = stubFetch(() => {
+		call += 1;
+		return jsonResponse({ id: `file-${call}` });
+	});
+
+	const ids = await uploadImages(
+		[
+			{ data: Buffer.from("a").toString("base64"), mimeType: "image/jpeg" },
+			{ data: Buffer.from("b").toString("base64"), mimeType: "image/jpeg" },
+		],
+		{ baseUrl: BASE_URL, apiKey: "token", fetchImpl },
+	);
+
+	assert.deepEqual(ids, ["file-1", "file-2"]);
+});
+
+test("extensionFor falls back to jpg for unknown types", async () => {
+	clearFileCache();
+	const { fetchImpl, requests } = stubFetch(() => jsonResponse({ id: "file-1" }));
+	await uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/svg+xml", fetchImpl });
+
+	const body = requests[0]?.init.body as FormData;
+	const file = body.get("file") as File;
+	assert.equal(file.name, "image.jpg");
+});

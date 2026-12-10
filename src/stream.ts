@@ -26,6 +26,8 @@ import {
 	type Usage,
 } from "@earendil-works/pi-ai";
 
+
+
 /**
  * Обновляет строку статуса (и fancy footer, если он активен) с процентами использования токенов.
  * - maxTokens берётся из model.maxTokens; если не задан — 0 (проценты не показываются).
@@ -74,11 +76,13 @@ import {
 	type GigaChatChunk,
 	type GigaChatFunctionCallDelta,
 	buildRequest,
+	extractImages,
 	encodeToolSignature,
 	iterateSseData,
 	mapFinishReason,
 	normalizeOverflowMessage,
 } from "./wire.ts";
+import { uploadImages } from "./files.ts";
 
 function emptyUsage(): Usage {
 	return {
@@ -371,6 +375,24 @@ export function streamGigaChat(
 			const systemPrompt = getCurrentSystemPrompt(context.messages);
 			const tools = getCurrentTools(context.messages);
 
+			const signal = requestSignal(options);
+
+			// GigaChat takes images as uploaded file ids, not inline blocks: send the
+			// images of the newest user message through `attachments`.
+			const lastUser = context.messages.filter((message) => message.role === "user").at(-1);
+			const images = lastUser ? extractImages(lastUser.content) : [];
+			const attachments =
+				images.length > 0
+					? (
+							await uploadImages(images, {
+								baseUrl: model.baseUrl,
+								apiKey,
+								...(options?.fetch ? { fetchImpl: options.fetch } : {}),
+								...(signal ? { signal } : {}),
+							})
+						).map((fileId) => ({ file_id: fileId }))
+					: [];
+
 			const basePayload = buildRequest({
 				model: model.id,
 				systemPrompt,
@@ -381,6 +403,7 @@ export function streamGigaChat(
 				toolChoice: options?.toolChoice,
 				samplingParams: options?.samplingParams,
 				stream: true,
+				...(attachments.length > 0 ? { attachments } : {}),
 			});
 
 			const replaced = await options?.onPayload?.(basePayload, model);
@@ -388,7 +411,6 @@ export function streamGigaChat(
 
 			const fetchImpl = options?.fetch ?? globalThis.fetch;
 			const url = `${model.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-			const signal = requestSignal(options);
 			let response: Response;
 			try {
 				response = await fetchImpl(

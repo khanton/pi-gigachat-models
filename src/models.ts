@@ -30,18 +30,29 @@ export interface ModelSpec {
 	name: string;
 	contextWindow: number;
 	maxTokens: number;
+	input?: ("text" | "image")[];
 }
 
 /** Documented models, in the order they are shown in `/model`. */
 export const KNOWN_MODELS: readonly ModelSpec[] = [
-	{ id: "GigaChat-3-Ultra", name: "GigaChat 3 Ultra", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS },
-	{ id: "GigaChat-2-Max", name: "GigaChat 2 Max", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS },
-	{ id: "GigaChat-2-Pro", name: "GigaChat 2 Pro", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS },
-	{ id: "GigaChat-2-Lite", name: "GigaChat 2 Lite", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS },
+	{ id: "GigaChat-3-Ultra", name: "GigaChat 3 Ultra", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
+	{ id: "GigaChat-2-Max", name: "GigaChat 2 Max", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
+	{ id: "GigaChat-2-Pro", name: "GigaChat 2 Pro", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
+	{ id: "GigaChat-2-Lite", name: "GigaChat 2 Lite", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
 ];
 
-/** Build a pi model entry. GigaChat models are text-in/text-out and do not expose reasoning. */
+/**
+ * Build a pi model entry.
+ *
+ * Current GigaChat 2/3 models accept images, so image input is advertised by
+ * default; GigaChat exposes no reasoning blocks, so `reasoning` stays false.
+ */
 export function buildModel(spec: ModelSpec, baseUrl: string): GigaChatChatModel {
+	const declared = spec.input ?? ["text", "image"];
+	const input: ("text" | "image")[] = ["text"];
+	for (const modality of declared) {
+		if (modality === "image" && !input.includes("image")) input.push("image");
+	}
 	return {
 		id: spec.id,
 		name: spec.name,
@@ -49,7 +60,7 @@ export function buildModel(spec: ModelSpec, baseUrl: string): GigaChatChatModel 
 		provider: PROVIDER_ID,
 		baseUrl,
 		reasoning: false,
-		input: ["text"],
+		input,
 		cost: { ...ZERO_COST },
 		contextWindow: spec.contextWindow,
 		maxTokens: spec.maxTokens,

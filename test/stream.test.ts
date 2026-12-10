@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { normalizeContext, type AssistantMessageEvent, type Tool } from "@earendil-works/pi-ai";
+import { normalizeContext, type AssistantMessageEvent, type Message, type Tool } from "@earendil-works/pi-ai";
 
+import { clearFileCache } from "../src/files.ts";
 import { buildModel } from "../src/models.ts";
 import { streamGigaChat } from "../src/stream.ts";
 import { decodeFunctionsStateId } from "../src/wire.ts";
@@ -501,4 +502,87 @@ test("requires an access token", async () => {
 
 	assert.equal(message.stopReason, "error");
 	assert.match(message.errorMessage ?? "", /GIGACHAT_CREDENTIALS/);
+});
+function imageMessage(text: string, data: string): Message {
+	return {
+		role: "user",
+		content: [
+			{ type: "text", text },
+			{ type: "image", data, mimeType: "image/png" },
+		],
+		timestamp: Date.now(),
+	} as Message;
+}
+
+function routedFetch(chat: Response): { fetchImpl: typeof globalThis.fetch; urls: string[]; bodies: unknown[] } {
+	const urls: string[] = [];
+	const bodies: unknown[] = [];
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		const target = String(url);
+		urls.push(target);
+		if (target.endsWith("/files")) {
+			return new Response(JSON.stringify({ id: "uploaded-1" }), {
+				status: 200,
+				headers: { "Content-Type": "application/json" },
+			});
+		}
+		bodies.push(JSON.parse(String(init?.body)));
+		return chat;
+	}) as unknown as typeof globalThis.fetch;
+	return { fetchImpl, urls, bodies };
+}
+
+test("uploads user images and references them in attachments", async () => {
+	clearFileCache();
+	const { fetchImpl, urls, bodies } = routedFetch(
+		sseResponse([
+			'data: {"choices":[{"delta":{"content":"A cat"},"index":0}]}\n\n',
+			'data: {"choices":[{"delta":{"content":""},"index":0,"finish_reason":"stop"}]}\n\n',
+			"data: [DONE]\n\n",
+		]),
+	);
+
+	const context = normalizeContext({
+		messages: [imageMessage("What is this?", "AAAA")],
+	});
+
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	assert.equal(message.stopReason, "stop");
+	assert.equal(urls[0], "https://api.example/v1/files");
+	assert.equal(urls[1], "https://api.example/v1/chat/completions");
+	const body = bodies[0] as Record<string, unknown>;
+	assert.deepEqual(body.attachments, [{ file_id: "uploaded-1" }]);
+	assert.deepEqual(body.messages, [{ role: "user", content: "What is this?" }]);
+});
+
+test("skips the upload when the transcript has no images", async () => {
+	clearFileCache();
+	const { fetchImpl, urls } = routedFetch(
+		sseResponse(['data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\n', "data: [DONE]\n\n"]),
+	);
+
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	assert.deepEqual(urls, ["https://api.example/v1/chat/completions"]);
+});
+
+test("reports an upload failure as a stream error", async () => {
+	clearFileCache();
+	const fetchImpl = (async (url: string | URL | Request) => {
+		if (String(url).endsWith("/files")) {
+			return new Response(JSON.stringify({ message: "unsupported" }), {
+				status: 415,
+				headers: { "Content-Type": "application/json" },
+			});
+		}
+		throw new Error("the chat endpoint must not be reached");
+	}) as unknown as typeof globalThis.fetch;
+
+	const context = normalizeContext({ messages: [imageMessage("see", "AAAA")] });
+	const message = await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	assert.equal(message.stopReason, "error");
+	assert.match(String(message.errorMessage), /rejected the image upload \(415/);
 });

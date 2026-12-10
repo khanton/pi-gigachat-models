@@ -13,6 +13,7 @@ import {
 	buildRequest,
 	decodeFunctionsStateId,
 	encodeToolSignature,
+	extractImages,
 	iterateSseData,
 	mapFinishReason,
 	normalizeOverflowMessage,
@@ -402,4 +403,74 @@ test("tool signatures round-trip and ignore foreign payloads", () => {
 	assert.equal(decodeFunctionsStateId('{"gigachat":{"functionsStateId":42}}'), undefined);
 	assert.equal(decodeFunctionsStateId("not json"), undefined);
 	assert.equal(decodeFunctionsStateId(undefined), undefined);
+});
+test("extractImages reads base64 image blocks", () => {
+	const content = [
+		{ type: "text", text: "What is this?" },
+		{ type: "image", data: "AAAA", mimeType: "image/png" },
+		{ type: "thinking", thinking: "ignored" },
+		{ type: "image", data: "BBBB" },
+	];
+	assert.deepEqual(extractImages(content), [
+		{ data: "AAAA", mimeType: "image/png" },
+		{ data: "BBBB", mimeType: "image/jpeg" },
+	]);
+	assert.deepEqual(extractImages("plain text"), []);
+	assert.deepEqual(extractImages(undefined), []);
+});
+
+test("buildRequest sends the newest user images as top-level attachments", () => {
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages: asMessages([
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "Old picture" },
+					{ type: "image", data: "OLD", mimeType: "image/png" },
+				],
+				timestamp: Date.now(),
+			},
+			{ role: "assistant", content: [{ type: "text", text: "A cat." }], timestamp: Date.now() },
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "And this one?" },
+					{ type: "image", data: "NEW", mimeType: "image/png" },
+				],
+				timestamp: Date.now(),
+			},
+		]),
+		tools: [],
+		stream: true,
+		attachments: [{ file_id: "file-1" }],
+	});
+
+	assert.deepEqual(request.attachments, [{ file_id: "file-1" }]);
+	assert.deepEqual(request.messages, [
+		{ role: "user", content: "Old picture\n[image omitted: this provider forwards images only from the latest user message]" },
+		{ role: "assistant", content: "A cat." },
+		{ role: "user", content: "And this one?" },
+	]);
+});
+
+test("buildRequest keeps the placeholder when nothing was uploaded", () => {
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages: asMessages([
+			{
+				role: "user",
+				content: [{ type: "image", data: "NEW", mimeType: "image/png" }],
+				timestamp: Date.now(),
+			},
+		]),
+		tools: [],
+		stream: true,
+	});
+
+	assert.equal(request.attachments, undefined);
+	assert.equal(request.messages.length, 1);
+	assert.match(String(request.messages[0]?.content), /image omitted/);
 });

@@ -78,6 +78,7 @@ import {
 	type GigaChatFunctionCallDelta,
 	buildRequest,
 	extractImages,
+	findAttachmentImageIndex,
 	encodeToolSignature,
 	iterateSseData,
 	mapFinishReason,
@@ -384,10 +385,13 @@ export function streamGigaChat(
 			const signal = requestSignal(options);
 			const uploadClientId = configuredClientId();
 
-			// GigaChat takes images as uploaded file ids, not inline blocks: send the
-			// images of the newest user message through `attachments`.
-			const lastUser = context.messages.filter((message) => message.role === "user").at(-1);
-			const images = lastUser ? extractImages(lastUser.content) : [];
+			// GigaChat takes images as uploaded file ids, not inline blocks, and applies
+			// them to the request as a whole. Re-send the most recent picture on every
+			// later turn so a follow-up question still reaches the model with it.
+			const attachmentsMessageIndex = findAttachmentImageIndex(collapsed.messages);
+			const attachmentMessage =
+				attachmentsMessageIndex >= 0 ? collapsed.messages[attachmentsMessageIndex] : undefined;
+			const images = attachmentMessage ? extractImages(attachmentMessage.content) : [];
 			const attachments =
 				images.length > 0
 					? (
@@ -412,7 +416,7 @@ export function streamGigaChat(
 				toolChoice: options?.toolChoice,
 				samplingParams: options?.samplingParams,
 				stream: true,
-				...(attachments.length > 0 ? { attachments } : {}),
+				...(attachments.length > 0 ? { attachments, attachmentsMessageIndex } : {}),
 			});
 
 			const replaced = await options?.onPayload?.(basePayload, model);

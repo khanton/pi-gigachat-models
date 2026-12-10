@@ -14,6 +14,7 @@ import {
 	decodeFunctionsStateId,
 	encodeToolSignature,
 	extractImages,
+	findAttachmentImageIndex,
 	iterateSseData,
 	mapFinishReason,
 	normalizeOverflowMessage,
@@ -419,7 +420,7 @@ test("extractImages reads base64 image blocks", () => {
 	assert.deepEqual(extractImages(undefined), []);
 });
 
-test("buildRequest sends the newest user images as top-level attachments", () => {
+test("buildRequest drops the images of the message whose files were uploaded", () => {
 	const request = buildRequest({
 		model: "GigaChat-2-Max",
 		systemPrompt: "",
@@ -445,13 +446,99 @@ test("buildRequest sends the newest user images as top-level attachments", () =>
 		tools: [],
 		stream: true,
 		attachments: [{ file_id: "file-1" }],
+		attachmentsMessageIndex: 2,
 	});
 
 	assert.deepEqual(request.attachments, [{ file_id: "file-1" }]);
 	assert.deepEqual(request.messages, [
-		{ role: "user", content: "Old picture\n[image omitted: this provider forwards images only from the latest user message]" },
+		{ role: "user", content: "Old picture\n[image omitted]" },
 		{ role: "assistant", content: "A cat." },
-		{ role: "user", content: "And this one?" },
+		{ role: "user", content: "And this one?\n[image attached]" },
+	]);
+});
+
+test("findAttachmentImageIndex keeps an older picture attached to a follow-up", () => {
+	const messages = asMessages([
+		{
+			role: "user",
+			content: [
+				{ type: "text", text: "Look at this table" },
+				{ type: "image", data: "IMG", mimeType: "image/png" },
+			],
+			timestamp: 1,
+		},
+		{ role: "assistant", content: [{ type: "text", text: "Three columns." }], timestamp: 2 },
+		{ role: "user", content: [{ type: "text", text: "What is in the third one?" }], timestamp: 3 },
+	]);
+
+	// GigaChat reads request-level attachments only, so the picture has to be
+	// re-sent even though the newest user message carries no image.
+	assert.equal(findAttachmentImageIndex(messages), 0);
+
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages,
+		tools: [],
+		stream: true,
+		attachments: [{ file_id: "file-1" }],
+		attachmentsMessageIndex: 0,
+	});
+
+	assert.deepEqual(request.attachments, [{ file_id: "file-1" }]);
+	assert.deepEqual(request.messages, [
+		{ role: "user", content: "Look at this table\n[image attached]" },
+		{ role: "assistant", content: "Three columns." },
+		{ role: "user", content: "What is in the third one?" },
+	]);
+});
+
+test("findAttachmentImageIndex ignores transcripts without images", () => {
+	assert.equal(findAttachmentImageIndex(asMessages([{ role: "user", content: "hi", timestamp: 1 }])), -1);
+	assert.equal(findAttachmentImageIndex([]), -1);
+});
+
+test("findAttachmentImageIndex picks up a screenshot returned by the read tool", () => {
+	const messages = asMessages([
+		{ role: "user", content: "look at the screenshot", timestamp: 1 },
+		{
+			role: "assistant",
+			content: [{ type: "toolCall", id: "call-1", name: "read", arguments: { path: "shot.png" } }],
+			timestamp: 2,
+		},
+		{
+			role: "toolResult",
+			toolCallId: "call-1",
+			toolName: "read",
+			content: [{ type: "image", data: "SHOT", mimeType: "image/png" }],
+			isError: false,
+			timestamp: 3,
+		},
+	]);
+
+	assert.equal(findAttachmentImageIndex(messages), 2);
+
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages,
+		tools: [],
+		stream: true,
+		attachments: [{ file_id: "file-shot" }],
+		attachmentsMessageIndex: 2,
+	});
+
+	assert.deepEqual(request.attachments, [{ file_id: "file-shot" }]);
+	assert.deepEqual(request.messages, [
+		{ role: "user", content: "look at the screenshot" },
+		{
+			role: "assistant",
+			content: "",
+			function_call: { name: "read", arguments: { path: "shot.png" } },
+		},
+		// GigaChat function content is a JSON string, so the picture is announced
+		// there while the file id travels in `attachments`.
+		{ role: "function", content: JSON.stringify({ result: "[image attached]" }), name: "read" },
 	]);
 });
 

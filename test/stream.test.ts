@@ -596,7 +596,92 @@ test("uploads user images and references them in attachments", async () => {
 	assert.equal(urls[1], "https://api.example/v1/chat/completions");
 	const body = bodies[0] as Record<string, unknown>;
 	assert.deepEqual(body.attachments, [{ file_id: "uploaded-1" }]);
-	assert.deepEqual(body.messages, [{ role: "user", content: "What is this?" }]);
+	assert.deepEqual(body.messages, [{ role: "user", content: "What is this?\n[image attached]" }]);
+});
+
+test("re-sends an earlier picture when a follow-up asks about it", async () => {
+	clearFileCache();
+	const { fetchImpl, urls, bodies } = routedFetch(
+		sseResponse([
+			'data: {"choices":[{"delta":{"content":"Three columns"},"index":0}]}\n\n',
+			'data: {"choices":[{"delta":{"content":""},"index":0,"finish_reason":"stop"}]}\n\n',
+			"data: [DONE]\n\n",
+		]),
+	);
+
+	const context = normalizeContext({
+		messages: [
+			imageMessage("What is in this table?", "AAAA"),
+			{
+				role: "assistant",
+				content: [{ type: "text", text: "Three columns." }],
+				api: MODEL.api,
+				provider: MODEL.provider,
+				model: MODEL.id,
+				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+				stopReason: "stop",
+				timestamp: Date.now(),
+			} as Message,
+			{ role: "user", content: "And what is in the third one?", timestamp: Date.now() },
+		],
+	});
+
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	// The upload and the attachments must survive a turn that adds no new image.
+	assert.deepEqual(urls, [
+		"https://api.example/v1/files",
+		"https://api.example/v1/chat/completions",
+	]);
+	const body = bodies[0] as Record<string, unknown>;
+	assert.deepEqual(body.attachments, [{ file_id: "uploaded-1" }]);
+	assert.deepEqual(body.messages, [
+		{ role: "user", content: "What is in this table?\n[image attached]" },
+		{ role: "assistant", content: "Three columns." },
+		{ role: "user", content: "And what is in the third one?" },
+	]);
+});
+
+test("uploads a screenshot returned by the read tool", async () => {
+	clearFileCache();
+	const { fetchImpl, urls, bodies } = routedFetch(
+		sseResponse(['data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}]}\n\n', "data: [DONE]\n\n"]),
+	);
+
+	const context = normalizeContext({
+		messages: [
+			{ role: "user", content: "look at shot.png", timestamp: Date.now() },
+			{
+				role: "assistant",
+				content: [{ type: "toolCall", id: "call-1", name: "read", arguments: { path: "shot.png" } }],
+				api: MODEL.api,
+				provider: MODEL.provider,
+				model: MODEL.id,
+				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+				stopReason: "toolUse",
+				timestamp: Date.now(),
+			} as Message,
+			{
+				role: "toolResult",
+				toolCallId: "call-1",
+				toolName: "read",
+				content: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
+				isError: false,
+				timestamp: Date.now(),
+			} as Message,
+		],
+	});
+
+	await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+
+	assert.deepEqual(urls, ["https://api.example/v1/files", "https://api.example/v1/chat/completions"]);
+	const body = bodies[0] as Record<string, unknown>;
+	assert.deepEqual(body.attachments, [{ file_id: "uploaded-1" }]);
+	assert.deepEqual((body.messages as unknown[]).at(-1), {
+		role: "function",
+		content: JSON.stringify({ result: "[image attached]" }),
+		name: "read",
+	});
 });
 
 test("skips the upload when the transcript has no images", async () => {

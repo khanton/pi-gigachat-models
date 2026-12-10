@@ -176,6 +176,7 @@ Layout:
 | `src/models.ts` | model catalog and `GET /models` discovery |
 | `src/tls.ts` | Russian Trusted CA trust and the per-request undici dispatcher |
 | `src/wire.ts` | pi transcript → GigaChat messages, SSE parsing, finish reasons |
+| `src/files.ts` | image upload to `POST /files`, file-id cache |
 | `src/stream.ts` | `streamSimple` implementation and event emission |
 | `certs/` | Bundled Russian Trusted Root CA and Sub CA (public certificates) |
 

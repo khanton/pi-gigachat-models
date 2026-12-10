@@ -117,10 +117,12 @@
 - [x] Verify a failing fancy-footer callback cannot break streaming — `src/stream.ts`, `test/stream.test.ts`. Acceptance: usage reporting still returns the completed assistant response when `setLeft` throws.
 - [x] Test malformed OAuth `Retry-After` header values — `src/auth.ts`, `test/auth.test.ts`. Acceptance: control characters do not leak into actionable error output.
 - [ ] Verify streaming continues when a provider event observer throws — `src/stream.ts`, `test/stream.test.ts`. Acceptance: observer exceptions do not lose valid content.
-- [ ] Add GigaChat tracing headers (`X-Request-ID`, `X-Session-ID`, `X-Client-ID`) — `src/headers.ts`, `src/stream.ts`, `src/files.ts`, `src/models.ts`, `test/headers.test.ts`. Spec: `SPEC.md` §1. Acceptance: every provider request carries a UUIDv4 `X-Request-ID`, optional session/client ids are sent only when known, and header overrides still replace or drop any header.
-- [ ] Add the `/balance` command for remaining tokens — `src/balance.ts`, `src/index.ts`, `test/balance.test.ts`. Spec: `SPEC.md` §2. Acceptance: `/balance` prints per-model token balance, 403 is explained as package-only, and a missing credential prompts `/login` without a network call.
-- [ ] Register GigaChat image generation as a pi image model — `src/imagegen.ts`, `src/files.ts`, `src/index.ts`, `test/imagegen.test.ts`. Spec: `SPEC.md` §3. Acceptance: `models.generateImages()` returns image content for `gigachat/GigaChat-Image`, and provider failures surface as `stopReason: "error"`.
-- [ ] Support the v2 chat protocol with parallel tool calls and tool ranking — `src/wire-v2.ts`, `src/stream.ts`, `src/models.ts`, `test/wire-v2.test.ts`. Spec: `SPEC.md` §4. Acceptance: `GigaChat-3-Ultra` returns several tool calls in one turn, `ranker_options` is sent for large tool sets, `tool_state_id` round-trips, and v1 models keep working.
-- [ ] Deduplicate and prune GigaChat file storage — `src/files.ts`, `test/files.test.ts`. Spec: `SPEC.md` §5. Acceptance: a restarted session reuses an already uploaded file, unsupported image formats are rejected locally, and a failing `GET /files` degrades to a plain upload.
-- [ ] Validate tool descriptions against `/functions/validate` — `src/validate.ts`, `src/stream.ts`, `test/validate.test.ts`. Spec: `SPEC.md` §6. Acceptance: invalid function names are warned about locally, `GIGACHAT_VALIDATE_TOOLS=1` surfaces server-side errors before the first request, and validation outages never block chat.
-- [ ] Document structured output through `samplingParams` — `README.md`, `test/wire.test.ts`. Spec: `SPEC.md` §7. Acceptance: README shows the `modelOverrides` example and a test pins `response_format` passthrough.
+
+## Planned work
+
+Feature work now lives in OpenSpec, not in this file: seven planned changes under
+`openspec/changes/` (`add-gigachat-tracing`, `add-gigachat-balance-command`,
+`add-gigachat-image-generation`, `add-gigachat-v2-protocol`,
+`dedupe-gigachat-file-storage`, `validate-gigachat-functions`,
+`document-gigachat-structured-output`). Run `openspec list` for current progress
+and `openspec show <change> --json --deltas-only` for the spec deltas.

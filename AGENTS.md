@@ -48,3 +48,15 @@ GigaChat provider for pi: Authorization-key login, streaming chat completions, a
 - Authorization keys stored as API credentials in pi's credential store
 - Access tokens cached only in-memory, never written to disk
 - TLS verification remains enabled; custom CA bundle only augments trust
+## Planning with OpenSpec
+
+Planned behavior changes are tracked with OpenSpec (`openspec/`), not ad hoc notes.
+
+- `openspec/specs/` — how the provider behaves today (populated when a change is archived).
+- `openspec/changes/<name>/` — one planned change: `proposal.md` (why/what + capabilities),
+  `specs/<capability>/spec.md` (behavior delta with scenarios), `design.md` (how),
+  `tasks.md` (checkable implementation steps).
+- Commands: `openspec list`, `openspec validate --all`, `openspec show <change>`,
+  `openspec instructions apply --change <name> --json`, `openspec archive <name>`.
+- Implementation goes through the change's `tasks.md`; archive a change only after its
+  tasks are done and the package is released, so `openspec/specs/` becomes the source of truth.

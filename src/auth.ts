@@ -14,6 +14,8 @@
 import type { ApiKeyAuth, ApiKeyCredential, AuthResult } from "@earendil-works/pi-ai";
 
 import {
+	CREDENTIAL_RESOLVED_TOKEN_KEY,
+	CREDENTIAL_RESOLVED_TOKEN_VALUE,
 	CREDENTIAL_SCOPE_KEY,
 	DEFAULT_AUTH_URL,
 	DEFAULT_SCOPE,
@@ -94,8 +96,11 @@ export function readProcessEnv(name: string): Promise<string | undefined> {
 
 /**
  * Locate the Authorization key (or a ready-made access token) for a request.
+ *
  * A stored credential wins over environment variables so that an explicit
- * `/login` is never silently overridden.
+ * `/login` is never silently overridden. A credential marked by
+ * {@link CREDENTIAL_RESOLVED_TOKEN_KEY} carries an access token that this module
+ * already derived, so its key is used as-is instead of being exchanged again.
  */
 export async function resolveKey(options: {
 	credential?: ApiKeyCredential;
@@ -113,6 +118,9 @@ export async function resolveKey(options: {
 
 	const storedKey = credential?.key ? normalizeAuthorizationKey(credential.key) : undefined;
 	if (storedKey) {
+		if (credential?.env?.[CREDENTIAL_RESOLVED_TOKEN_KEY] === CREDENTIAL_RESOLVED_TOKEN_VALUE) {
+			return { accessToken: storedKey, scope, source: "resolved GigaChat access token" };
+		}
 		return { authorizationKey: storedKey, scope, source: "stored Authorization key" };
 	}
 
@@ -347,7 +355,7 @@ export function createGigaChatAuth(options: GigaChatAuthOptions = {}): ApiKeyAut
 
 			return {
 				auth: { apiKey: accessToken },
-				env: { [CREDENTIAL_SCOPE_KEY]: resolved.scope },
+				env: { [CREDENTIAL_SCOPE_KEY]: resolved.scope, [CREDENTIAL_RESOLVED_TOKEN_KEY]: CREDENTIAL_RESOLVED_TOKEN_VALUE },
 				source: resolved.accessToken ? resolved.source : `GigaChat access token (${resolved.scope})`,
 			};
 		},

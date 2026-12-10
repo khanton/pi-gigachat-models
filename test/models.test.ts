@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createGigaChatProvider, default as gigachat } from "../src/index.ts";
+import { clearTokenCache, createGigaChatAuth } from "../src/auth.ts";
 import { USER_AGENT } from "../src/constants.ts";
 import { KNOWN_MODELS, discoverModels, staticModels } from "../src/models.ts";
 
@@ -33,6 +34,17 @@ function catalogFetch(models: unknown[]) {
 		}
 		return jsonResponse({ object: "list", data: models });
 	});
+}
+
+/** Fetch stub that records the URL and headers of every request. */
+function recordingFetch(handler: (url: string) => Response) {
+	const requests: { url: string; headers: Headers }[] = [];
+	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+		const value = String(url);
+		requests.push({ url: value, headers: new Headers(init?.headers) });
+		return handler(value);
+	}) as unknown as typeof globalThis.fetch;
+	return { fetchImpl, requests };
 }
 
 test("staticModels exposes the documented catalog", () => {
@@ -96,6 +108,94 @@ test("discoverModels uses an environment access token without OAuth exchange", a
 			else process.env[name] = value;
 		}
 	}
+});
+
+test("discoverModels reuses the credential pi resolved for a catalog refresh", async () => {
+	const { fetchImpl, requests } = recordingFetch((url) =>
+		url.includes("/oauth")
+			? jsonResponse({ access_token: "unused", expires_at: Math.floor(Date.now() / 1000) + 1800 })
+			: jsonResponse({ object: "list", data: [{ id: "GigaChat-2-Max", type: "chat" }] }));
+
+	const token = "resolved-access-token";
+	const models = await discoverModels({
+		credential: {
+			type: "api_key",
+			key: token,
+			env: { GIGACHAT_API_SCOPE: "GIGACHAT_API_PERS", GIGACHAT_RESOLVED_ACCESS_TOKEN: "1" },
+		},
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+
+	assert.deepEqual(requests.map((request) => request.url), [`${BASE_URL}/models`]);
+	assert.equal(requests[0]?.headers.get("authorization"), `Bearer ${token}`);
+	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max"]);
+});
+
+test("a resolved credential refreshes the catalog without re-exchanging the token", async () => {
+	clearTokenCache();
+	const { fetchImpl, requests } = recordingFetch((url) => {
+		if (url.includes("/oauth")) {
+			return jsonResponse({ access_token: "access-token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		}
+		return jsonResponse({
+			object: "list",
+			data: [
+				{ id: "GigaChat-2-Max", type: "chat" },
+				{ id: "GigaChat-3-Pro", type: "chat" },
+			],
+		});
+	});
+
+	const auth = createGigaChatAuth({ authUrl: AUTH_URL, fetchImpl });
+	const ctx = {
+		env: async (name: string) => (name === "GIGACHAT_CREDENTIALS" ? "authorization-key" : undefined),
+		fileExists: async () => false,
+	};
+	const resolved = await auth.resolve({ ctx, signal: new AbortController().signal });
+	assert.ok(resolved);
+
+	const models = await discoverModels({
+		credential: { type: "api_key", key: resolved.auth.apiKey ?? "", ...(resolved.env ? { env: resolved.env } : {}) },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+
+	assert.deepEqual(
+		requests.map((request) => request.url),
+		[AUTH_URL, `${BASE_URL}/models`],
+		"the token must not be sent back to the OAuth endpoint",
+	);
+	assert.deepEqual(requests.map((request) => request.headers.get("authorization")), [
+		"Basic authorization-key",
+		"Bearer access-token",
+	]);
+	assert.deepEqual(models.map((model) => model.id), ["GigaChat-2-Max", "GigaChat-3-Pro"]);
+});
+
+test("discoverModels reports a rejected resolved token as a discovery failure", async () => {
+	const { fetchImpl, requests } = recordingFetch((url) =>
+		url.includes("/oauth")
+			? jsonResponse({ access_token: "unused", expires_at: Math.floor(Date.now() / 1000) + 1800 })
+			: new Response("unauthorized", { status: 401, statusText: "Unauthorized" }));
+
+	let failure: Error | undefined;
+	try {
+		await discoverModels({
+			credential: { type: "api_key", key: "expired-token", env: { GIGACHAT_RESOLVED_ACCESS_TOKEN: "1" } },
+			baseUrl: BASE_URL,
+			authUrl: AUTH_URL,
+			fetchImpl,
+		});
+	} catch (error) {
+		failure = error as Error;
+	}
+
+	assert.match(failure?.message ?? "", /GigaChat model discovery failed \(401 Unauthorized\)/);
+	assert.doesNotMatch(failure?.message ?? "", /token request failed/);
+	assert.deepEqual(requests.map((request) => request.url), [`${BASE_URL}/models`]);
 });
 
 test("discoverModels sends the configured user agent", async () => {

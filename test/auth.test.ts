@@ -63,6 +63,37 @@ test("resolveKey prefers the stored credential over the environment", async () =
 	assert.equal(await resolveKey({ credential: undefined, readEnv: async () => undefined }), undefined);
 });
 
+test("resolveKey treats a marked credential key as a resolved access token", async () => {
+	const readEnv = async (): Promise<string | undefined> => undefined;
+
+	const marked = await resolveKey({
+		credential: {
+			type: "api_key",
+			key: "access-token",
+			env: { GIGACHAT_API_SCOPE: "GIGACHAT_API_PERS", GIGACHAT_RESOLVED_ACCESS_TOKEN: "1" },
+		},
+		readEnv,
+	});
+	assert.deepEqual(marked, { accessToken: "access-token", scope: "GIGACHAT_API_PERS", source: "resolved GigaChat access token" });
+
+	const unmarked = await resolveKey({
+		credential: { type: "api_key", key: "auth-key", env: { GIGACHAT_API_SCOPE: "GIGACHAT_API_PERS" } },
+		readEnv,
+	});
+	assert.deepEqual(unmarked, { authorizationKey: "auth-key", scope: "GIGACHAT_API_PERS", source: "stored Authorization key" });
+});
+
+test("resolveKey ignores the resolved-token marker when the credential carries no key", async () => {
+	const readEnv = async (name: string): Promise<string | undefined> =>
+		name === "GIGACHAT_CREDENTIALS" ? "env-key" : undefined;
+
+	const resolved = await resolveKey({
+		credential: { type: "api_key", key: "   ", env: { GIGACHAT_RESOLVED_ACCESS_TOKEN: "1" } },
+		readEnv,
+	});
+	assert.deepEqual(resolved, { authorizationKey: "env-key", scope: "GIGACHAT_API_PERS", source: "GIGACHAT_CREDENTIALS" });
+});
+
 test("resolveKey skips whitespace-only primary credentials", async () => {
 	const env = { GIGACHAT_CREDENTIALS: "   ", GIGACHAT_AUTHORIZATION_KEY: "alias-key" };
 	const resolved = await resolveKey({ readEnv: async (name) => env[name as keyof typeof env] });
@@ -403,7 +434,34 @@ test("resolve exchanges the Authorization key for a request token", async () => 
 
 	assert.deepEqual(first?.auth, { apiKey: "access-token" });
 	assert.equal(first?.env?.GIGACHAT_API_SCOPE, "GIGACHAT_API_PERS");
+	assert.equal(first?.env?.GIGACHAT_RESOLVED_ACCESS_TOKEN, "1");
 	assert.match(first?.source ?? "", /GigaChat access token/);
 	assert.deepEqual(second?.auth, { apiKey: "access-token" });
+	assert.equal(second?.env?.GIGACHAT_RESOLVED_ACCESS_TOKEN, "1");
 	assert.equal(calls, 1);
+});
+
+test("resolve reuses a marked credential without a second exchange", async () => {
+	clearTokenCache();
+	let calls = 0;
+	const auth = createGigaChatAuth({
+		authUrl: AUTH_URL,
+		fetchImpl: (async () => {
+			calls += 1;
+			return jsonResponse({ access_token: "fresh-token", expires_at: Math.floor(Date.now() / 1000) + 1800 });
+		}) as unknown as typeof globalThis.fetch,
+	});
+
+	const credential = {
+		type: "api_key" as const,
+		key: "resolved-token",
+		env: { GIGACHAT_API_SCOPE: "GIGACHAT_API_B2B", GIGACHAT_RESOLVED_ACCESS_TOKEN: "1" },
+	};
+	const ctx = { env: async () => undefined, fileExists: async () => false };
+	const result = await auth.resolve({ ctx, credential, signal: new AbortController().signal });
+
+	assert.deepEqual(result?.auth, { apiKey: "resolved-token" });
+	assert.equal(result?.env?.GIGACHAT_API_SCOPE, "GIGACHAT_API_B2B");
+	assert.equal(result?.env?.GIGACHAT_RESOLVED_ACCESS_TOKEN, "1");
+	assert.equal(calls, 0);
 });

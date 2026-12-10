@@ -52,6 +52,25 @@ export const ENV = {
  */
 export const CREDENTIAL_SCOPE_KEY = "GIGACHAT_API_SCOPE";
 
+/**
+ * Key of the provider-scoped env entry that marks a credential whose `key` is
+ * already a resolved access token rather than an Authorization key.
+ *
+ * Pi resolves the credential before the network phase of a model-catalog
+ * refresh and hands the *result* to `fetchModels`, so a refresh sees the access
+ * token that `resolve()` returned. Without the marker that token would be
+ * exchanged again as if it were an Authorization key, which GigaChat rejects
+ * with `Can't decode 'Authorization' header`.
+ *
+ * The marker is an internal detail: it is set in memory by `resolve()` and is
+ * never written to `auth.json` or read from the process environment, so it
+ * deliberately does not appear in {@link ENV}.
+ */
+export const CREDENTIAL_RESOLVED_TOKEN_KEY = "GIGACHAT_RESOLVED_ACCESS_TOKEN";
+
+/** Value stored under {@link CREDENTIAL_RESOLVED_TOKEN_KEY} when it is set. */
+export const CREDENTIAL_RESOLVED_TOKEN_VALUE = "1";
+
 /** API scopes documented by GigaChat. */
 export type GigaChatScope = "GIGACHAT_API_PERS" | "GIGACHAT_API_B2B" | "GIGACHAT_API_CORP";
 

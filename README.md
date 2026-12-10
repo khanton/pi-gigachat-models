@@ -137,6 +137,13 @@ GigaChat 2 Max, GigaChat 2 Pro, GigaChat 2 Lite — and refreshes the list from
 service returns additionally are added with documented defaults (128K context,
 8K output).
 
+A refresh reuses the access token the provider already resolved for the stored
+credential, so it costs one `GET /models` with a bearer token and never sends
+that token back to the OAuth endpoint. The result is persisted by pi, so the last
+discovered catalog stays available when the endpoint or the network is down; if
+discovery fails, `/model` warns about the provider and keeps the previous list —
+falling back to the documented models above when nothing was persisted yet.
+
 GigaChat bills in rubles per million tokens, which pi cannot express in its USD
 cost estimate, so every model reports zero cost. Use the console for spend.
 

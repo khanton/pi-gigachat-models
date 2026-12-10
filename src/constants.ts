@@ -24,7 +24,7 @@ export const DEFAULT_BASE_URL = "https://api.giga.chat/v1";
 export const DEFAULT_AUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
 
 /** Sent with every request; GigaChat recommends identifying the client. */
-export const USER_AGENT = "pi-gigachat-models/0.4.0";
+export const USER_AGENT = "pi-gigachat-models/0.4.1";
 
 /** Environment variables read when no credential is stored by `/login`. */
 export const ENV = {

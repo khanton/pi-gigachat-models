@@ -4,7 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.0] — unreleased
+## [0.4.1] — 2026-12-10
+
+### Fixed
+
+- **The model catalog never refreshed.** Pi resolves the credential before the
+  network phase of a refresh and hands the result to the provider, so the catalog
+  code traded that access token for another one as if it were an Authorization
+  key. GigaChat rejected it with `400 Can't decode 'Authorization' header`, and
+  `/model` reported `Could not refresh … gigachat` while only the four documented
+  models were selectable. A resolved token is now recognised as such: the catalog
+  is fetched with one `GET /models`, no token is sent to the OAuth endpoint, and
+  the result is persisted for offline startup.
+
+## [0.4.0] — 2026-12-10
 
 ### Added
 

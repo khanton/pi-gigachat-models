@@ -30,29 +30,45 @@ import {
 
 /**
  * Обновляет строку статуса (и fancy footer, если он активен) с процентами использования токенов.
- * - maxTokens берётся из model.maxTokens; если не задан — 0 (проценты не показываются).
+ * - Точные счётчики показываются всегда.
+ * - Проценты считаются от того лимита, который расходует счётчик: input и total —
+ *   от `model.contextWindow`, output — от `model.maxTokens`. Недоступный лимит
+ *   убирает только свою процентную долю, счётчики остаются.
+ * - Проценты округляются вниз и ограничены 100%.
  * - Работает и без fancy footer: обновляет обычный статус через onResponse.
  */
 function updateTokenUsageStatus(
 	model: Model<Api>,
 	usage: Usage,
-	maxTokens: number,
 	onResponse?: (response: { status: number; headers: Record<string, string> }, model: Model<Api>) => void,
 ): void {
 	const input = usage.input ?? 0;
 	const output = usage.output ?? 0;
 	const total = usage.totalTokens ?? input + output;
 
-	// Если есть fancy footer — обновляем его
+	const share = (count: number, limit: number | undefined): number | null => {
+		if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) return null;
+		return Math.min(100, Math.floor((count / limit) * 100));
+	};
+	const inputPct = share(input, model.contextWindow);
+	const outputPct = share(output, model.maxTokens);
+	const totalPct = share(total, model.contextWindow);
+
+	const withShare = (count: number, pct: number | null, label: string): string =>
+		pct === null ? `${count} ${label}` : `${count} ${label} (${pct}%)`;
+
+	// Если есть fancy footer — обновляем его; без единого процента не трогаем его вовсе
 	const pi = (globalThis as typeof globalThis & {
 		pi?: { fancyFooter?: { setLeft?: (text: string) => void } };
 	}).pi;
 	const hasFancy = typeof pi?.fancyFooter === 'object';
-	if (hasFancy && maxTokens > 0) {
-		const inputPct = Math.min(100, Math.floor((input / maxTokens) * 100));
-		const outputPct = Math.min(100, Math.floor((output / maxTokens) * 100));
-		const totalPct = Math.min(100, Math.floor((total / maxTokens) * 100));
-		const footerText = `Tokens: ${inputPct}% in / ${outputPct}% out / ${totalPct}% total`;
+	const footerParts = [
+		inputPct === null ? null : `${inputPct}% in`,
+		outputPct === null ? null : `${outputPct}% out`,
+		totalPct === null ? null : `${totalPct}% total`,
+	].filter((part): part is string => part !== null);
+	if (hasFancy && footerParts.length > 0) {
+		const footerText = `Tokens: ${footerParts.join(' / ')}`;
 		try {
 			pi.fancyFooter?.setLeft?.(footerText);
 		} catch {
@@ -62,10 +78,12 @@ function updateTokenUsageStatus(
 
 	// Обычный статус через onResponse
 	if (onResponse) {
-		const statusText = maxTokens > 0
-			? `Tokens: ${input} in (${Math.min(100, Math.floor((input / maxTokens) * 100))}%) / ${output} out (${Math.min(100, Math.floor((output / maxTokens) * 100))}%) / ${total} total (${Math.min(100, Math.floor((total / maxTokens) * 100))}%)`
-			: `Tokens: ${input} in / ${output} out / ${total} total`;
-		onResponse({ status: 200, headers: { 'x-token-usage': statusText } }, model);
+		const statusText = [
+			withShare(input, inputPct, 'in'),
+			withShare(output, outputPct, 'out'),
+			withShare(total, totalPct, 'total'),
+		].join(' / ');
+		onResponse({ status: 200, headers: { 'x-token-usage': `Tokens: ${statusText}` } }, model);
 	}
 }
 
@@ -180,8 +198,7 @@ function applyUsage(model: Model<Api>, output: AssistantMessage, usage: NonNulla
 	output.usage = next;
 
 	// Обновляем статус с процентами использования токенов
-	const maxTokens = typeof model.maxTokens === 'number' && model.maxTokens > 0 ? model.maxTokens : 0;
-	updateTokenUsageStatus(model, next, maxTokens);
+	updateTokenUsageStatus(model, next);
 }
 
 interface PendingToolCall {

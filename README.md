@@ -132,10 +132,17 @@ it unset to keep the default account-wide visibility.
 
 The provider starts with the models documented at
 <https://developers.sber.ru/docs/ru/gigachat/models/main> — GigaChat 3 Ultra,
-GigaChat 2 Max, GigaChat 2 Pro, GigaChat 2 Lite — and refreshes the list from
-`GET /models` at startup, when `/model` opens and after `/login`. Models the
-service returns additionally are added with documented defaults (128K context,
-8K output).
+GigaChat 2 Max, GigaChat 2 Pro, GigaChat 2 Lite — plus `GigaChat-2`,
+`GigaChat-3-Pro` and `GigaChat-3-Lightning`, which the service advertises in
+`GET /models` but the public models page does not describe yet. The list is
+refreshed from `GET /models` at startup, when `/model` opens and after
+`/login`.
+
+Every model declares a 128 000-token context window and an 8 192-token output
+ceiling, which is what pi uses to decide when to compact. Models the service
+returns that the provider does not maintain keep the same 128K/8K defaults, so
+a model with a different window has to be added to `src/models.ts` rather than
+rely on the fallback.
 
 A refresh reuses the access token the provider already resolved for the stored
 credential, so it costs one `GET /models` with a bearer token and never sends
@@ -161,7 +168,9 @@ Supported:
 - system prompt plus multi-turn history (GigaChat accepts exactly one leading
   system message; later system messages are folded into it),
 - SSE token streaming with usage accounting (`precached_prompt_tokens` maps to
-  cache reads),
+  cache reads); when a fancy footer is active it shows input and total shares of
+  the model's context window and the output share of its output ceiling, so the
+  numbers agree with pi's own context meter,
 - user-defined functions: pi tools are sent as `functions` with
   `function_call: "auto"`, responses are converted to pi tool calls, and
   `functions_state_id` is replayed on the next request so the model keeps the

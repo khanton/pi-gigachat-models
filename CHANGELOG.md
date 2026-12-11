@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] — 2026-12-10
+
+### Fixed
+
+- **Token percentages measured the wrong limit.** The usage footer divided
+  input and total counts by the output ceiling (8 192) instead of the context
+  window, so a 100 000-token prompt showed `100% in` while the window was only
+  ~78% full. Input and total shares now use the model's context window and the
+  output share uses its output ceiling, each capped at 100%; exact counts are
+  unchanged, and a missing limit removes only its own percentage.
+
+### Changed
+
+- `GigaChat-2`, `GigaChat-3-Pro` and `GigaChat-3-Lightning` are maintained model
+  entries now: they carry readable names and the documented 128 000-token
+  context window / 8 192-token output ceiling instead of being discovered as
+  unknown ids with fabricated names. Unknown ids keep those defaults.
+
 ## [0.4.1] — 2026-12-10
 
 ### Fixed

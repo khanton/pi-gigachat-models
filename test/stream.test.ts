@@ -395,24 +395,71 @@ test("reports aborted requests", async () => {
 	assert.equal(message.stopReason, "aborted");
 });
 
-test("reports usage percentages through onResponse", async () => {
-	const { fetchImpl } = captureFetch(sseResponse([
-		'data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}],"usage":{"prompt_tokens":25000,"completion_tokens":25000,"total_tokens":50000}}\n\n',
-		"data: [DONE]\n\n",
-	]));
-	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
-	let footerText = "";
+function captureFancyFooter(): { text: () => string; restore: () => void } {
 	const globalWithPi = globalThis as typeof globalThis & {
 		pi?: { fancyFooter?: { setLeft?: (text: string) => void } };
 	};
 	const previousPi = globalWithPi.pi;
+	let footerText = "";
 	globalWithPi.pi = { fancyFooter: { setLeft: (text) => { footerText = text; } } };
+	return { text: () => footerText, restore: () => { globalWithPi.pi = previousPi; } };
+}
+
+async function streamUsage(model: typeof MODEL, usage: Record<string, number>) {
+	const chunk = `data: {"choices":[{"delta":{"content":"ok"},"index":0,"finish_reason":"stop"}],"usage":${JSON.stringify(usage)}}\n\n`;
+	const { fetchImpl } = captureFetch(sseResponse([chunk, "data: [DONE]\n\n"]));
+	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: Date.now() }] });
+	const footer = captureFancyFooter();
 	try {
-		await streamGigaChat(MODEL, context, { apiKey: "token", fetch: fetchImpl }).result();
+		const message = await streamGigaChat(model, context, { apiKey: "token", fetch: fetchImpl }).result();
+		return { footerText: footer.text(), message };
 	} finally {
-		globalWithPi.pi = previousPi;
+		footer.restore();
 	}
+}
+
+test("reports usage percentages through the fancy footer", async () => {
+	const { footerText } = await streamUsage(MODEL, { prompt_tokens: 25_000, completion_tokens: 25_000, total_tokens: 50_000 });
 	assert.match(footerText, /^Tokens: \d+% in \/ \d+% out \/ \d+% total$/);
+});
+
+test("reports input and total shares against the context window", async () => {
+	const { footerText, message } = await streamUsage(MODEL, {
+		prompt_tokens: 100_000,
+		completion_tokens: 4_096,
+		total_tokens: 104_096,
+	});
+	assert.equal(footerText, "Tokens: 78% in / 50% out / 81% total");
+	assert.equal(message.usage.input, 100_000);
+	assert.equal(message.usage.output, 4_096);
+	assert.equal(message.usage.totalTokens, 104_096);
+});
+
+test("caps usage percentages at 100", async () => {
+	const { footerText } = await streamUsage(MODEL, {
+		prompt_tokens: 10,
+		completion_tokens: 20_000,
+		total_tokens: 20_010,
+	});
+	assert.equal(footerText, "Tokens: 0% in / 100% out / 15% total");
+});
+
+test("omits only the percentages without a limit", async () => {
+	const model = buildModel({ id: "GigaChat-2-Max", name: "GigaChat 2 Max", contextWindow: 128_000, maxTokens: 0 }, MODEL.baseUrl);
+	const { footerText, message } = await streamUsage(model, {
+		prompt_tokens: 100_000,
+		completion_tokens: 4_096,
+		total_tokens: 104_096,
+	});
+	assert.equal(footerText, "Tokens: 78% in / 81% total");
+	assert.equal(message.usage.input, 100_000);
+	assert.equal(message.usage.output, 4_096);
+});
+
+test("leaves the footer untouched when no limit is known", async () => {
+	const model = buildModel({ id: "GigaChat-2-Max", name: "GigaChat 2 Max", contextWindow: 0, maxTokens: 0 }, MODEL.baseUrl);
+	const { footerText } = await streamUsage(model, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 });
+	assert.equal(footerText, "");
 });
 
 test("continues streaming when fancy-footer usage reporting throws", async () => {

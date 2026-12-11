@@ -51,9 +51,23 @@ test("staticModels exposes the documented catalog", () => {
 	const models = staticModels(BASE_URL);
 	assert.deepEqual(
 		models.map((model) => model.id),
+		[
+			"GigaChat-3-Ultra",
+			"GigaChat-2-Max",
+			"GigaChat-2-Pro",
+			"GigaChat-2-Lite",
+			"GigaChat-2",
+			"GigaChat-3-Pro",
+			"GigaChat-3-Lightning",
+		],
+	);
+	assert.deepEqual(
+		models.map((model) => model.id),
 		KNOWN_MODELS.map((spec) => spec.id),
 	);
 	for (const [index, model] of models.entries()) {
+		assert.equal(model.contextWindow, 128_000);
+		assert.equal(model.maxTokens, 8_192);
 		assert.equal(model.contextWindow, KNOWN_MODELS[index]?.contextWindow);
 		assert.equal(model.maxTokens, KNOWN_MODELS[index]?.maxTokens);
 		assert.equal(model.provider, "gigachat");
@@ -90,6 +104,42 @@ test("discoverModels keeps documented order and appends new chat models", async 
 	assert.equal(models[2]?.contextWindow, 128_000);
 	assert.equal(models[2]?.maxTokens, 8_192);
 	assert.deepEqual(models[2]?.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+});
+
+test("discoverModels keeps maintained metadata for the live catalog", async () => {
+	const liveIds = [
+		"GigaChat-3-Ultra",
+		"GigaChat-2-Max",
+		"GigaChat-2-Pro",
+		"GigaChat-2",
+		"GigaChat-3-Lightning",
+		"GigaChat-3-Pro",
+	];
+	const { fetchImpl } = catalogFetch(liveIds.map((id) => ({ id, type: "chat" })));
+
+	const models = await discoverModels({
+		credential: { type: "api_key", key: "auth-key-live-catalog" },
+		baseUrl: BASE_URL,
+		authUrl: AUTH_URL,
+		fetchImpl,
+	});
+
+	assert.deepEqual(
+		models.map((model) => model.id),
+		[
+			"GigaChat-3-Ultra",
+			"GigaChat-2-Max",
+			"GigaChat-2-Pro",
+			"GigaChat-2",
+			"GigaChat-3-Pro",
+			"GigaChat-3-Lightning",
+		],
+	);
+	for (const model of models) {
+		assert.doesNotMatch(model.name, /^GigaChat-3?-/, "maintained models carry readable names");
+		assert.equal(model.contextWindow, 128_000);
+		assert.equal(model.maxTokens, 8_192);
+	}
 });
 
 test("discoverModels uses an environment access token without OAuth exchange", async () => {
@@ -254,6 +304,10 @@ test("discoverModels preserves first-seen order and deduplicates unknown models"
 		fetchImpl,
 	});
 	assert.deepEqual(models.map((model) => model.id), ["Custom-B", "Custom-A"]);
+	for (const model of models) {
+		assert.equal(model.contextWindow, 128_000);
+		assert.equal(model.maxTokens, 8_192);
+	}
 });
 
 test("discoverModels includes valid model IDs without a type", async () => {
@@ -265,6 +319,8 @@ test("discoverModels includes valid model IDs without a type", async () => {
 		fetchImpl,
 	});
 	assert.deepEqual(models.map((model) => model.id), ["Legacy-Chat"]);
+	assert.equal(models[0]?.contextWindow, 128_000);
+	assert.equal(models[0]?.maxTokens, 8_192);
 });
 
 test("discoverModels normalizes a versioned known ID without its base entry", async () => {

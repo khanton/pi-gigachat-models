@@ -40,6 +40,10 @@ export const KNOWN_MODELS: readonly ModelSpec[] = [
 	{ id: "GigaChat-2-Max", name: "GigaChat 2 Max", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
 	{ id: "GigaChat-2-Pro", name: "GigaChat 2 Pro", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
 	{ id: "GigaChat-2-Lite", name: "GigaChat 2 Lite", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
+	// Advertised by `GET /models` but not described on the public models page yet.
+	{ id: "GigaChat-2", name: "GigaChat 2", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
+	{ id: "GigaChat-3-Pro", name: "GigaChat 3 Pro", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
+	{ id: "GigaChat-3-Lightning", name: "GigaChat 3 Lightning", contextWindow: CONTEXT_WINDOW, maxTokens: MAX_OUTPUT_TOKENS, input: ["text", "image"] },
 ];
 
 /**

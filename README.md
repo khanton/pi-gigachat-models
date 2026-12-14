@@ -339,10 +339,38 @@ Run these commands from the repository root:
 
 ```bash
 npm login --registry=https://registry.npmjs.org/
+npm whoami             # an expired token fails publish with a bare E404
 npm run typecheck && npm run lint && npm test  # same checks as prepublishOnly
 npm pack --dry-run     # inspect the file list before publishing
 npm publish            # repeats the checks via prepublishOnly
 ```
+
+### Release flow
+
+```bash
+# 1. changelog: move Unreleased entries under "## [x.y.z] — YYYY-MM-DD"
+npm version patch -m "chore(release): %s"  # patch | minor | major
+git push origin main --follow-tags         # the tag must travel with the commit
+npm publish                                # prepublishOnly re-runs the checks
+```
+
+`npm version` writes `package.json`, commits it and creates the annotated
+`vX.Y.Z` tag in one step. Pushing without `--follow-tags` leaves the tag local, and
+the release then exists on npm with nothing in the repository to point at.
+
+Two things to watch:
+
+- **Never reuse a version.** npm rejects a published version forever, and a tag
+  without a publication leaves a version that exists only in git. If a tag has to
+  be replaced before publishing, delete it locally and on the remote first
+  (`git tag -d vX.Y.Z && git push --delete origin vX.Y.Z`).
+- **A publish that fails with `E404 Not Found` is an authentication problem**, not
+  a missing package: the token in `~/.npmrc` is expired or lacks `publish` rights.
+  Re-run `npm login` before touching the manifest.
+
+After a successful publish, archive the OpenSpec changes shipped in it
+(`openspec archive <change> --yes`), so `openspec/specs/` describes the released
+behaviour rather than the planned one.
 
 The published package includes `src/`, `certs/`, `README.md`, `CHANGELOG.md` and
 `LICENSE`. Pi loads `src/index.ts` through the `pi.extensions` manifest; no

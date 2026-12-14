@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-12-14
+
+### Changed
+
+- **The release procedure is documented.** `README.md` and `AGENTS.md` now spell
+  out the steps from changelog to `npm publish`, including `--follow-tags` and the
+  fact that a publish failing with `E404` means an expired token rather than a
+  missing package.
+
+### Fixed
+
+- Pictures generated while testing the provider are no longer tracked: they land
+  in the working directory by design, and `gigachat-image-*` is now ignored
+  instead of being committed.
+
 ## [0.4.4] — 2026-12-14
 
 ### Added

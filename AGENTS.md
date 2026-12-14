@@ -26,6 +26,21 @@ GigaChat provider for pi: Authorization-key login, streaming chat completions, a
 - `npm run coverage` — Run tests with coverage
 - `npm run lint` — ESLint
 
+## Release
+1. Update `CHANGELOG.md`: move the `Unreleased` entries under a new
+   `## [x.y.z] — YYYY-MM-DD` section.
+2. `npm version patch|minor|major -m "chore(release): %s"` — bumps
+   `package.json`, creates the release commit and the `vX.Y.Z` tag.
+3. `git push origin main --follow-tags` — the tag must land with the commit, or
+   the release exists on npm without a matching tag.
+4. `npm publish` — `prepublishOnly` re-runs typecheck, lint and the test suite.
+5. `openspec archive <change> --yes` for every change shipped in the release, so
+   `openspec/specs/` becomes the description of the published behaviour.
+
+Never reuse a version: npm refuses to overwrite one, and a tag without a
+publication is how `0.4.2`–`0.4.4` ended up existing only in git. If a tag must be
+replaced before publishing, delete it locally and on the remote first.
+
 ## Authentication Flow
 1. User runs `/login gigachat` to store Authorization key (Base64 of client_id:client_secret)
 2. Key is exchanged for access token (30 min TTL) on demand

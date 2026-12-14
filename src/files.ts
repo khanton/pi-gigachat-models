@@ -35,6 +35,99 @@ export function clearFileCache(): void {
 	cache.clear();
 }
 
+/** Download a file by id and return base64 data plus MIME type.
+ *  - Rejects above a byte ceiling with an actionable message.
+ *  - Uses the service Content-Type when the filename has no known extension.
+ */
+export async function downloadFile({
+	baseUrl,
+	apiKey,
+	fileId,
+	fetchImpl,
+	signal,
+	clientId,
+}: {
+	baseUrl: string;
+	apiKey: string;
+	fileId: string;
+	fetchImpl?: typeof globalThis.fetch;
+	signal?: AbortSignal;
+	clientId?: string;
+}): Promise<{ data: string; mimeType: string }> {
+	const url = `${baseUrl.replace(/\/+$/, "")}/files/${encodeURIComponent(fileId)}/content`;
+	const fetchImplResolved = fetchImpl ?? globalThis.fetch;
+	const headers = gigaChatHeaders({
+		apiKey,
+		clientId,
+	});
+
+	let response: Response;
+	try {
+		response = await fetchImplResolved(
+			url,
+			withGigaChatTrust({
+				method: "GET",
+				headers,
+				...(signal ? { signal } : {}),
+			}),
+		);
+	} catch (error) {
+		if (isTlsTrustError(error)) {
+			throw new Error(
+				`GigaChat file download failed during the TLS handshake (${url}). The endpoint uses the Russian Trusted CA; this provider ships it in certs/. If the file is missing, reinstall the package or point ${ENV.caBundle} at a copy of the certificate.`,
+				{ cause: error },
+			);
+		}
+		throw error;
+	}
+
+	const contentLength = Number(response.headers.get("content-length") ?? "0");
+	const BYTE_CEILING = 15 * 1024 * 1024;
+	if (contentLength > BYTE_CEILING) {
+		throw new Error(`GigaChat file ${fileId} is ${contentLength} bytes, which exceeds the 15 MB ceiling.`);
+	}
+
+	const arrayBuffer = await response.arrayBuffer();
+	if (arrayBuffer.byteLength > BYTE_CEILING) {
+		throw new Error(`GigaChat file ${fileId} is ${arrayBuffer.byteLength} bytes, which exceeds the 15 MB ceiling.`);
+	}
+
+	const base64 = Buffer.from(arrayBuffer).toString("base64");
+
+	const disposition = response.headers.get("content-disposition") ?? "";
+	let filename = "";
+	const filenameMatch = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition ?? "");
+	if (filenameMatch) {
+		filename =
+			filenameMatch[1] ?? filenameMatch[2] ?? "";
+	}
+
+	let mimeType = "";
+	if (filename) {
+		const extMatch = filename.match(/\.([a-z0-9]+)$/i);
+		if (extMatch) {
+			const ext = (extMatch[1] ?? "").toLowerCase();
+			const map: Record<string, string> = {
+				png: "image/png",
+				jpg: "image/jpeg",
+				jpeg: "image/jpeg",
+				webp: "image/webp",
+				gif: "image/gif",
+				bmp: "image/bmp",
+				tiff: "image/tiff",
+				tif: "image/tiff",
+			};
+			mimeType = map[ext] ?? "";
+		}
+	}
+	if (!mimeType) {
+		mimeType = response.headers.get("content-type") ?? "application/octet-stream";
+	}
+	if (!mimeType) mimeType = "application/octet-stream";
+
+	return { data: base64, mimeType };
+}
+
 function cacheKey(data: string, mimeType: string): string {
 	return createHash("sha256").update(mimeType).update("\0").update(data).digest("hex");
 }

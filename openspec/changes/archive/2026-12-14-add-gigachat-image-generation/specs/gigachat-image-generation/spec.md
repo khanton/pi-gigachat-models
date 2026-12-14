@@ -20,6 +20,31 @@ chat models.
   provider
 - **AND** it is absent from the chat model list used by `/model`
 
+### Requirement: Generation runs on a chat model
+
+GigaChat has no model named `GigaChat-Image`, and a request that names it fails
+with `404 No such model`. The provider SHALL therefore treat its image model id
+as a provider-side name and send a real chat model that serves the
+`image_generate` tool, defaulting to `GigaChat-2-Max` and overridable through
+`GIGACHAT_IMAGE_MODEL`.
+
+#### Scenario: Image model name is not sent to the service
+
+- **WHEN** generation is requested through `gigachat/GigaChat-Image`
+- **THEN** the request body names `GigaChat-2-Max`, not `GigaChat-Image`
+
+#### Scenario: Another model runs the tool
+
+- **WHEN** `GIGACHAT_IMAGE_MODEL` names a chat model enabled for image
+  generation on this tariff
+- **THEN** the request body names that model
+
+#### Scenario: Configured model is unknown
+
+- **WHEN** the service answers `404 No such model`
+- **THEN** the result has an error stop reason naming the wire model and
+  `GIGACHAT_IMAGE_MODEL`, instead of echoing the raw service body
+
 ### Requirement: Generation returns image content
 
 For a generation request, the provider SHALL call GigaChat's built-in
@@ -62,6 +87,25 @@ actionable message instead of rejecting or returning partial content.
 - **WHEN** the response succeeds but contains no image file reference
 - **THEN** the result has an error stop reason explaining that nothing was
   generated
+
+### Requirement: The v2 response shape is understood
+
+A v2 generation answer carries `messages[]` and a top-level `finish_reason`
+rather than `choices[]`, and reports only uncached prompt tokens in
+`input_tokens` with cache reads beside them. The provider SHALL read both shapes
+so refusals are detected and the reported input covers the whole prompt.
+
+#### Scenario: Refusal in a v2 answer
+
+- **WHEN** a v2 answer carries `finish_reason: "blacklist"` at the top level
+- **THEN** the result has an error stop reason repeating that reason
+
+#### Scenario: Cache reads are counted as input
+
+- **WHEN** the service reports `input_tokens: 12` and
+  `input_tokens_details.cached_tokens: 4`
+- **THEN** the result reports 16 input tokens, 4 cache reads and a total of
+  input plus output, matching the chat path's convention
 
 ### Requirement: Generated files respect client scoping
 

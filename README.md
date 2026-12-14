@@ -161,6 +161,113 @@ one picture (further pictures of the same pi message follow as `user` messages)
 and a request holds at most ten, older ones are replaced with an `[image omitted …]`
 note.
 
+## Генерация изображений
+
+`/gigachat-image <промпт>` — самый быстрый путь: картинка сохраняется в текущую
+рабочую директорию (`gigachat-image-<YYYYMMDD-HHmmss>-<n>.<ext>`) и сразу
+появляется в транскрипте.
+
+```bash
+/gigachat-image медведь едет на велосипеде
+```
+
+Без аргумента открывается редактор, где удобно набрать многострочный промпт. В
+режимах без UI команда вместо этого печатает строку использования. Генерация
+идёт через тот же реестр моделей, что и чат, поэтому работает сразу после
+`/login gigachat` и переиспользует `GIGACHAT_*`, обновление токена и
+`GIGACHAT_IMAGE_MODEL`; ошибки приходят уведомлением с подсказкой, а не
+исключением.
+
+Картинку в транскрипте рисует отдельный custom entry, который не попадает в
+контекст модели: сгенерированные байты не уходят обратно в GigaChat на
+следующих ходах, а в файле сессии остаются только пути. Терминал без поддержки
+картинок получает текстовый плейсхолдер с именем файла и размером.
+
+### Инструмент `gigachat_image`
+
+Команду не обязательно помнить: провайдер регистрирует инструмент
+`gigachat_image`, который модель вызывает сама. На просьбу «создай изображение
+медведя на велосипеде» GigaChat-модель вызовет его, картинка сохранится в
+рабочую директорию и придёт в результат инструмента — то есть отрисуется в
+транскрипте. Промпт-подсказки инструмента прямо говорят, что генератор в этой
+сессии — GigaChat, и что при отсутствии ключа нужно отправлять к
+`/login gigachat`.
+
+Пока активная модель принадлежит провайдеру `gigachat`, встроенный
+OpenAI-инструмент `imagegen` убирается из активного набора (`setActiveTools`),
+чтобы запрос не ушёл в чужой сервис. При переключении на модель другого
+провайдера он возвращается, если провайдер всё ещё его регистрирует.
+Вернуть/убрать инструменты вручную можно через настройки инструментов pi.
+
+Команда и инструмент используют один и тот же путь генерации и сохранения,
+поэтому имена файлов, расширения и тексты ошибок совпадают.
+
+Провайдер публикует модель изображений `gigachat/GigaChat-Image` рядом с
+чат-моделями. Она не появляется в `/model` (там только чат-модели); программно
+до неё можно добраться из codemode, где не-LLM модели работают с кредами
+сессии:
+
+```js
+// @options: {"timeout_ms": 300000}
+const painter = await models.getModelOfType("image", "gigachat", "GigaChat-Image");
+const result = await models.generateImages(painter, {
+  input: [{ type: "text", text: "Кот-космонавт в стиле советского плаката" }],
+});
+if (result.stopReason !== "stop") return result.errorMessage;
+for (const block of result.output) {
+  if (block.type === "image") image(block);
+}
+```
+
+A generation is one v2 chat turn with the built-in `image_generate` tool; the
+service returns file ids, and the provider downloads each one through
+`GET /files/{id}/content` and returns base64 image blocks with the MIME type the
+file reference declares (falling back to the download `Content-Type`).
+
+`GigaChat-Image` is a provider-side name: GigaChat has no image model of its own,
+so the request runs on `GigaChat-2-Max`. Point `GIGACHAT_IMAGE_MODEL` at another
+chat model when that model is the one enabled for images on your tariff:
+
+```bash
+GIGACHAT_IMAGE_MODEL=GigaChat-3-Pro pi
+```
+
+A wrong answer there shows up as `404 No such model`, which the provider reports
+with the model name and the variable to change. Note that pi's built-in
+`imagegen` tool targets OpenAI and does not see provider image models; use
+`/gigachat-image` or codemode as above.
+
+Image-to-image works by putting a reference picture into the same prompt — the
+provider uploads it first (with the same file-id cache as chat attachments) and
+references it by id:
+
+```js
+const result = await models.generateImages(painter, {
+  input: [
+    { type: "text", text: "Сделай вариант этой картинки с синим фоном" },
+    { type: "image", data: base64Png, mimeType: "image/png" },
+  ],
+});
+```
+
+Limits: GigaChat accepts at most ten images per request and documents 15 MB per
+image; the model declares both, so pi resizes or refuses oversized pictures
+before anything is uploaded. Downloads above 15 MB fail with a message naming
+the file instead of returning a partial result.
+
+`image_generate` is not enabled on every tariff. A `403` from the service is
+reported as an error stop reason that names the tool and the tariff instead of
+looking like an expired token, and a blacklist or filter finish reason is
+reported with the service's reason. Generated files are not deleted by the
+provider, so they accumulate in GigaChat storage until a separate cleanup change
+lands; pi also reports zero cost for them, because GigaChat bills in rubles in
+the console.
+
+`node scripts/debug-image.ts "медведь на велосипеде"` runs one live generation
+with the stored credential and writes each image to `/tmp`, which is the fastest
+way to check a tariff or a model without starting a pi session — and it is the
+only path that keeps files out of the repository.
+
 ## Capabilities and limits
 
 Supported:
@@ -178,6 +285,8 @@ Supported:
 - aborting a request, request timeouts (`timeoutMs`), context-overflow
   normalization so pi can compact, and clear `401`/`429` error messages,
 - `samplingParams` passthrough (`top_p`, `repetition_penalty`, …),
+- image generation through the built-in `image_generate` tool and pi's image
+  model contract (see [Генерация изображений](#генерация-изображений)),
 - image input: attach a picture in pi (`@screenshot.png`, drag-and-drop, or an
   image returned by a tool) and the provider uploads it to `POST /files`, then
   lists the returned file id in the `attachments` field of that same message
@@ -219,6 +328,9 @@ Layout:
 | `src/wire.ts` | pi transcript → GigaChat messages, SSE parsing, finish reasons |
 | `src/files.ts` | image upload to `POST /files`, file-id cache |
 | `src/stream.ts` | `streamSimple` implementation and event emission |
+| `src/imagegen.ts` | image model, `generateImages` over the v2 chat tool |
+| `src/image-command.ts` | `/gigachat-image` command, shared generation helper, transcript renderer |
+| `src/image-tool.ts` | `gigachat_image` tool and the `imagegen` tool-set synchronisation |
 | `certs/` | Bundled Russian Trusted Root CA and Sub CA (public certificates) |
 
 ## Publishing

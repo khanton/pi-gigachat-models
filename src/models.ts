@@ -23,6 +23,22 @@ const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
 /** Context window documented for every current GigaChat 2/3 model. */
 const CONTEXT_WINDOW = 128_000;
+
+/** GigaChat documents a 15 MB ceiling for a single image. */
+const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
+
+/**
+ * Image limits pi uses to resize or refuse pictures before the upload runs.
+ *
+ * GigaChat reads one picture from the `attachments` array of the message that
+ * carries it and keeps at most ten pictures per request, which matches what
+ * `stream.ts` sends.
+ */
+const IMAGE_LIMITS = {
+	maxPerMessage: 1,
+	maxPerRequest: 10,
+	resize: { maxBytes: IMAGE_MAX_BYTES },
+} as const;
 /** Reasonable output ceiling; GigaChat truncates with `finish_reason: length` beyond it. */
 const MAX_OUTPUT_TOKENS = 8_192;
 
@@ -67,6 +83,7 @@ export function buildModel(spec: ModelSpec, baseUrl: string): GigaChatChatModel 
 		reasoning: false,
 		input,
 		cost: { ...ZERO_COST },
+		inputLimits: { images: IMAGE_LIMITS },
 		contextWindow: spec.contextWindow,
 		maxTokens: spec.maxTokens,
 	};

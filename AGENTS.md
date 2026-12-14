@@ -8,6 +8,11 @@ GigaChat provider for pi: Authorization-key login, streaming chat completions, a
   - `index.ts` — Provider factory and registration
   - `auth.ts` — Authorization key handling, token exchange, caching
   - `tls.ts` — Russian Trusted CA bundle handling via undici dispatcher
+  - `files.ts` — image upload and file download against `/files`
+  - `wire.ts` — transcript to GigaChat messages, SSE parsing
+  - `imagegen.ts` — image model and `generateImages` over the v2 chat tool
+  - `image-command.ts` — `/gigachat-image` command, shared generation helper, transcript renderer
+  - `image-tool.ts` — `gigachat_image` tool and `imagegen` tool-set synchronisation
   - `models.ts` — Static and discovered model catalog
   - `stream.ts` — SSE streaming implementation
   - `constants.ts` — Configuration constants

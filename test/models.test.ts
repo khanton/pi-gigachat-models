@@ -75,6 +75,9 @@ test("staticModels exposes the documented catalog", () => {
 		assert.equal(model.baseUrl, BASE_URL);
 		assert.deepEqual(model.input, ["text", "image"]);
 		assert.deepEqual(model.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+		assert.deepEqual(model.inputLimits, {
+			images: { maxPerMessage: 1, maxPerRequest: 10, resize: { maxBytes: 15 * 1024 * 1024 } },
+		});
 	}
 });
 
@@ -614,9 +617,22 @@ test("provider refresh skips network access when disabled", async () => {
 
 test("default extension registers the GigaChat provider", () => {
 	let registered: unknown;
-	gigachat({ registerProvider: (provider: unknown) => { registered = provider; } } as unknown as Parameters<typeof gigachat>[0]);
+	const commands: string[] = [];
+	const tools: string[] = [];
+	gigachat({
+		registerProvider: (provider: unknown) => { registered = provider; },
+		registerEntryRenderer: () => {},
+		registerCommand: (name: string) => { commands.push(name); },
+		registerTool: (tool: { name: string }) => { tools.push(tool.name); },
+		on: () => {},
+		getActiveTools: () => [],
+		getAllTools: () => [],
+		setActiveTools: () => {},
+	} as unknown as Parameters<typeof gigachat>[0]);
 	assert.ok(registered);
 	assert.equal((registered as { id: string }).id, "gigachat");
+	assert.deepEqual(commands, ["gigachat-image"]);
+	assert.deepEqual(tools, ["gigachat_image"]);
 });
 
 test("createGigaChatProvider registers auth, models and the chat implementation", () => {
@@ -629,4 +645,27 @@ test("createGigaChatProvider registers auth, models and the chat implementation"
 	assert.equal(provider.auth.apiKey?.name, "GigaChat Authorization key");
 	assert.equal(provider.getModels().length, KNOWN_MODELS.length);
 	assert.equal(provider.getModels()[0]?.baseUrl, "https://proxy.example/v1");
+});
+
+test("createGigaChatProvider lists the image model next to the chat models", () => {
+	const provider = createGigaChatProvider({ baseUrl: "https://proxy.example/v1", authUrl: AUTH_URL });
+	const getAllModels = provider.getAllModels;
+	assert.ok(getAllModels);
+	const image = getAllModels().find((model) => model.type === "image");
+
+	assert.ok(image);
+	assert.equal(image.id, "GigaChat-Image");
+	assert.equal(image.provider, "gigachat");
+	assert.equal(image.api, "gigachat-images");
+	assert.equal(image.baseUrl, "https://proxy.example/v1");
+	assert.deepEqual(image.output, ["image"]);
+	assert.deepEqual(image.input, ["text", "image"]);
+	assert.deepEqual(image.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+	assert.deepEqual(image.inputLimits, {
+		images: { maxPerMessage: 1, maxPerRequest: 10, resize: { maxBytes: 15 * 1024 * 1024 } },
+	});
+
+	// /model is fed by getModels(), which must stay chat-only.
+	assert.equal(provider.getModels().length, KNOWN_MODELS.length);
+	assert.equal(typeof provider.generateImages, "function", "the image implementation is registered");
 });

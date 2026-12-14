@@ -12,6 +12,7 @@
  *   pi install ./                  # install into the personal package list
  *   /login gigachat                # store the Authorization key
  *   /model gigachat/GigaChat-2-Max # select a model
+ *   /gigachat-image медведь на велосипеде # generate a picture into the cwd
  */
 
 import { createProvider, type Provider } from "@earendil-works/pi-ai";
@@ -19,6 +20,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { createGigaChatAuth } from "./auth.ts";
 import { API_ID, DEFAULT_AUTH_URL, DEFAULT_BASE_URL, ENV, PROVIDER_ID, PROVIDER_NAME } from "./constants.ts";
+import { gigaChatImages, gigachatImageModel } from "./imagegen.ts";
+import { registerImageCommand } from "./image-command.ts";
+import { registerImageTool } from "./image-tool.ts";
 import { discoverModels, staticModels } from "./models.ts";
 import { gigaChatStreams } from "./stream.ts";
 
@@ -45,22 +49,28 @@ export function createGigaChatProvider(options: GigaChatProviderOptions = {}) {
 		name: PROVIDER_NAME,
 		baseUrl,
 		auth: { apiKey: createGigaChatAuth({ authUrl, ...(fetchImpl ? { fetchImpl } : {}) }) },
-		models: staticModels(baseUrl),
+		models: [...staticModels(baseUrl), gigachatImageModel(baseUrl)],
 		async fetchModels(context) {
 			const credential = context.credential?.type === "api_key" ? context.credential : undefined;
-			return discoverModels({
+			const discovered = await discoverModels({
 				...(credential ? { credential } : {}),
 				baseUrl,
 				authUrl,
 				signal: context.signal,
 				...(fetchImpl ? { fetchImpl } : {}),
 			});
+			// The discovery endpoint lists chat models only; keep the image model
+			// in the overlay so a refresh cannot drop it from the catalog.
+			return [...discovered, gigachatImageModel(baseUrl)];
 		},
 		api: gigaChatStreams,
+		images: gigaChatImages,
 	});
 }
 
 export default function gigachat(pi: ExtensionAPI): void {
 	const provider: Provider = createGigaChatProvider();
 	pi.registerProvider(provider);
+	registerImageCommand(pi);
+	registerImageTool(pi);
 }

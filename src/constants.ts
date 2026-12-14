@@ -44,6 +44,8 @@ export const ENV = {
 	caBundle: "GIGACHAT_CA_BUNDLE",
 	/** Optional `X-Client-ID`; GigaChat scopes file access to this value. */
 	clientId: "GIGACHAT_CLIENT_ID",
+	/** Chat model that will run the `image_generate` tool, see `imagegen.ts`. */
+	imageModel: "GIGACHAT_IMAGE_MODEL",
 } as const;
 
 /**

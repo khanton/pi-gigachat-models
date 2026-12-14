@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clearFileCache, uploadImage, uploadImages } from "../src/files.ts";
+import { clearFileCache, downloadFile, uploadImage, uploadImages } from "../src/files.ts";
 import { gigaChatDispatcher } from "../src/tls.ts";
 
 const BASE_URL = "https://api.example/v1";
@@ -204,4 +204,58 @@ test("uploadImage rethrows unrelated transport failures", async () => {
 		() => uploadImage({ baseUrl: BASE_URL, apiKey: "token", data: PNG_BASE64, mimeType: "image/png", fetchImpl }),
 		/^TypeError: fetch failed$/,
 	);
+});
+
+function contentResponse(bytes: Uint8Array, headers: Record<string, string>): Response {
+	return new Response(new Blob([new Uint8Array(bytes)]), { status: 200, headers });
+}
+
+test("downloadFile returns base64 bytes and recovers the MIME type from the filename", async () => {
+	const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+	const { fetchImpl, requests } = stubFetch(() =>
+		contentResponse(bytes, {
+			"Content-Type": "application/octet-stream",
+			"Content-Disposition": 'attachment; filename="generated.png"',
+		}),
+	);
+
+	const file = await downloadFile({ baseUrl: `${BASE_URL}/`, apiKey: "token", fileId: "file 1", fetchImpl });
+
+	assert.equal(requests[0]?.url, `${BASE_URL}/files/file%201/content`);
+	assert.equal(requests[0]?.init.method, "GET");
+	assert.equal(new Headers(requests[0]?.init.headers).get("authorization"), "Bearer token");
+	assert.equal(file.mimeType, "image/png");
+	assert.equal(file.data, Buffer.from(bytes).toString("base64"));
+});
+
+test("downloadFile falls back to the service Content-Type", async () => {
+	const bytes = new Uint8Array([1, 2, 3]);
+	const { fetchImpl } = stubFetch(() =>
+		contentResponse(bytes, {
+			"Content-Type": "image/webp",
+			"Content-Disposition": "attachment; filename=generated.bin",
+		}),
+	);
+
+	const file = await downloadFile({ baseUrl: BASE_URL, apiKey: "token", fileId: "file-1", fetchImpl });
+
+	assert.equal(file.mimeType, "image/webp");
+});
+
+test("downloadFile rejects files above the byte ceiling", async () => {
+	const bytes = new Uint8Array(16 * 1024 * 1024);
+	const { fetchImpl } = stubFetch(() => contentResponse(bytes, { "Content-Type": "image/png" }));
+
+	await assert.rejects(
+		() => downloadFile({ baseUrl: BASE_URL, apiKey: "token", fileId: "file-1", fetchImpl }),
+		/15 MB ceiling/,
+	);
+});
+
+test("downloadFile sends the configured client id", async () => {
+	const { fetchImpl, requests } = stubFetch(() => contentResponse(new Uint8Array([1]), { "Content-Type": "image/png" }));
+
+	await downloadFile({ baseUrl: BASE_URL, apiKey: "token", fileId: "file-1", fetchImpl, clientId: "client-1" });
+
+	assert.equal(new Headers(requests[0]?.init.headers).get("x-client-id"), "client-1");
 });

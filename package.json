@@ -1,6 +1,6 @@
 {
   "name": "pi-gigachat-models",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "GigaChat provider for pi: Authorization-key login, streaming chat completions, function calling and image input",
   "type": "module",
   "license": "MIT",

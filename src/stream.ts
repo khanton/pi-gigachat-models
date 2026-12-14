@@ -26,6 +26,32 @@ import {
 	type Usage,
 } from "@earendil-works/pi-ai";
 
+/**
+ * Tracing helpers for GigaChat streaming.
+ *
+ * Emits a structured trace event for each HTTP response and for each parsed
+ * SSE chunk so external observers can correlate latency, retries, and usage.
+ *
+ * Consumers can subscribe via the `onProviderStreamEvent` option; the provider
+ * itself does not depend on any subscriber being present.
+ */
+function emitTrace(event: {
+	kind: 'http_response' | 'sse_chunk';
+	requestId: string;
+	attempt: number;
+	ts: number;
+	payload?: unknown;
+}) {
+	const globalWithPi = globalThis as typeof globalThis & {
+		pi?: { emitTrace?: (e: unknown) => void };
+	};
+	try {
+		globalWithPi.pi?.emitTrace?.(event);
+	} catch {
+		// ignore
+	}
+}
+
 
 
 /**
@@ -489,6 +515,15 @@ export function streamGigaChat(
 
 			await options?.onResponse?.({ status: response.status, headers: recordHeaders(response.headers) }, model);
 
+			const requestId = response.headers.get('x-request-id') ?? '';
+			emitTrace({
+				kind: 'http_response',
+				requestId,
+				attempt: 1,
+				ts: Date.now(),
+				payload: { status: response.status, ok: response.ok, headers: recordHeaders(response.headers) },
+			});
+
 			if (!response.ok) throw new Error(await describeHttpError(response));
 			if (!response.body) throw new Error("GigaChat returned an empty response body.");
 
@@ -518,6 +553,13 @@ export function streamGigaChat(
 				} catch {
 					throw new Error("GigaChat returned invalid JSON in its chat response.");
 				}
+				emitTrace({
+					kind: 'sse_chunk',
+					requestId: response.headers.get('x-request-id') ?? '',
+					attempt: 1,
+					ts: Date.now(),
+					payload: chunk,
+				});
 				await options?.onProviderStreamEvent?.(chunk, model);
 				handler.handle(chunk);
 			}

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.4] — 2026-12-14
+
 ### Added
 
 - **`gigachat_image` lets the model generate pictures itself.** The provider

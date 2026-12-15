@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The image chapter of the README is in English**, like the rest of the file:
+  the `/gigachat-image` usage, the `gigachat_image` tool and the `imagegen`
+  suppression, the codemode examples and the model notes.
+
 ## [0.4.5] — 2026-12-14
 
 ### Changed

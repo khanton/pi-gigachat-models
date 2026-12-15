@@ -568,7 +568,7 @@ export function mapFinishReason(reason: string): {
  */
 export function normalizeOverflowMessage(message: string): string {
 	if (/context[_ ]length[_ ]exceeded/i.test(message)) return message;
-	if (/(контекст|context)/i.test(message) && /(превыш|превышен|exceed|too long|too large)/i.test(message)) {
+	if (/(\u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442|context)/i.test(message) && /(\u043f\u0440\u0435\u0432\u044b\u0448|\u043f\u0440\u0435\u0432\u044b\u0448\u0435\u043d|exceed|too long|too large)/i.test(message)) {
 		return `context_length_exceeded: ${message}`;
 	}
 	return message;

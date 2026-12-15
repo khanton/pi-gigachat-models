@@ -324,7 +324,7 @@ test("iterateSseData reassembles events split across chunks", async () => {
 });
 
 test("iterateSseData preserves UTF-8 characters split across byte chunks", async () => {
-	const encoded = new TextEncoder().encode("data: Привет\n\n");
+	const encoded = new TextEncoder().encode("data: \u041f\u0440\u0438\u0432\u0435\u0442\n\n");
 	const splitAt = encoded.indexOf(0xd0) + 1;
 	const body = new ReadableStream<Uint8Array>({
 		start(controller) {
@@ -335,7 +335,7 @@ test("iterateSseData preserves UTF-8 characters split across byte chunks", async
 	});
 	const events: string[] = [];
 	for await (const data of iterateSseData(body)) events.push(data);
-	assert.deepEqual(events, ["Привет"]);
+	assert.deepEqual(events, ["\u041f\u0440\u0438\u0432\u0435\u0442"]);
 });
 
 test("iterateSseData does not cancel the reader after normal EOF", async () => {
@@ -390,8 +390,8 @@ test("mapFinishReason covers the documented finish reasons", () => {
 
 test("normalizeOverflowMessage marks Russian overflow errors for pi", () => {
 	assert.equal(
-		normalizeOverflowMessage("Превышен размер контекста модели"),
-		"context_length_exceeded: Превышен размер контекста модели",
+		normalizeOverflowMessage("\u041f\u0440\u0435\u0432\u044b\u0448\u0435\u043d \u0440\u0430\u0437\u043c\u0435\u0440 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u0430 \u043c\u043e\u0434\u0435\u043b\u0438"),
+		"context_length_exceeded: \u041f\u0440\u0435\u0432\u044b\u0448\u0435\u043d \u0440\u0430\u0437\u043c\u0435\u0440 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u0430 \u043c\u043e\u0434\u0435\u043b\u0438",
 	);
 	assert.equal(normalizeOverflowMessage("The context is too large"), "context_length_exceeded: The context is too large");
 	assert.equal(normalizeOverflowMessage("GigaChat request failed (404)"), "GigaChat request failed (404)");

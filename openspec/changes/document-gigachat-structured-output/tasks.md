@@ -7,7 +7,7 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Add a "Структурированный вывод" section to `README.md` with the `modelOverrides` example, the `strict`/`required` rule and the v2 placement note, and verify the JSON in the example parses
+- [ ] 2.1 Add a "Structured output" section to `README.md` with the `modelOverrides` example, the `strict`/`required` rule and the v2 placement note, and verify the JSON in the example parses
 - [ ] 2.2 Remove structured output from any "not supported" wording in `README.md` and verify the capability list matches the tested behaviour
 - [ ] 2.3 Run `npm run typecheck && npm run lint && npm test` and verify all three succeed
 

@@ -3,7 +3,7 @@
 ## Why
 
 `/gigachat-image` works, but the user still has to remember it exists. The
-natural request — "создай изображение медведя на велосипеде" — reaches Pi's
+natural request — "create an image of a bear on a bicycle" — reaches Pi's
 built-in `imagegen` tool, which targets OpenAI and cannot see the GigaChat image
 model, so with only GigaChat configured the request fails or silently never
 happens. The provider should make the right tool available to the model instead

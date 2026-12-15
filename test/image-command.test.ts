@@ -244,21 +244,21 @@ test(
 		registerImageCommand(pi);
 		const fake = fakeContext({ cwd });
 
-		await state.commands[0]!.handler("  медведь на велосипеде  ", fake.ctx);
+		await state.commands[0]!.handler("  a bear on a bicycle  ", fake.ctx);
 
 		assert.equal(fake.generated.length, 1);
-		assert.deepEqual(fake.generated[0]?.input, [{ type: "text", text: "медведь на велосипеде" }]);
+		assert.deepEqual(fake.generated[0]?.input, [{ type: "text", text: "a bear on a bicycle" }]);
 		assert.equal(state.entries.length, 1);
 		assert.equal(state.entries[0]?.customType, IMAGE_ENTRY_TYPE);
 		const data = state.entries[0]?.data as { prompt: string; images: { path: string; mimeType: string }[] };
-		assert.equal(data.prompt, "медведь на велосипеде");
+		assert.equal(data.prompt, "a bear on a bicycle");
 		assert.equal(data.images.length, 1);
 		assert.equal(data.images[0]?.mimeType, "image/png");
 		assert.deepEqual(await readdir(cwd), [data.images[0]!.path.split("/").pop()!]);
 		assert.equal(fake.notifications.at(-1)?.type, "info");
-		assert.match(fake.notifications.at(-1)?.message ?? "", /сохранено/);
+		assert.match(fake.notifications.at(-1)?.message ?? "", /saved/);
 		assert.deepEqual(fake.statuses, [
-			{ key: IMAGE_ENTRY_TYPE, text: "GigaChat: генерирую изображение…" },
+			{ key: IMAGE_ENTRY_TYPE, text: "GigaChat: generating an image…" },
 			{ key: IMAGE_ENTRY_TYPE, text: undefined },
 		]);
 	}),
@@ -274,13 +274,13 @@ test(
 		let editedTitle = "";
 		(fake.ctx.ui as { editor?: (title: string, prefill?: string) => Promise<string | undefined> }).editor = async (title) => {
 			editedTitle = title;
-			return "кот в космосе";
+			return "a cat in space";
 		};
 
 		await state.commands[0]!.handler("", fake.ctx);
 
 		assert.match(editedTitle, /GigaChat/);
-		assert.deepEqual(fake.generated[0]?.input, [{ type: "text", text: "кот в космосе" }]);
+		assert.deepEqual(fake.generated[0]?.input, [{ type: "text", text: "a cat in space" }]);
 		assert.equal(state.entries.length, 1);
 	}),
 );
@@ -308,7 +308,7 @@ test("handler reports the usage when no UI is available", async () => {
 
 	assert.equal(fake.generated.length, 0);
 	assert.equal(state.entries.length, 0);
-	assert.deepEqual(fake.notifications, [{ message: "Использование: /gigachat-image <промпт>", type: "error" }]);
+	assert.deepEqual(fake.notifications, [{ message: "Usage: /gigachat-image <prompt>", type: "error" }]);
 });
 
 test("handler reports a missing credential without writing a file", async () => {
@@ -319,7 +319,7 @@ test("handler reports a missing credential without writing a file", async () => 
 	const { pi, state } = fakePi();
 	registerImageCommand(pi);
 
-	await state.commands[0]!.handler("медведь", fake.ctx);
+	await state.commands[0]!.handler("a bear", fake.ctx);
 
 	assert.equal(state.entries.length, 0);
 	assert.match(fake.notifications.at(-1)?.message ?? "", /\/login gigachat/);
@@ -333,11 +333,11 @@ test("handler reports an unregistered image model", async () => {
 	const { pi, state } = fakePi();
 	registerImageCommand(pi);
 
-	await state.commands[0]!.handler("медведь", fake.ctx);
+	await state.commands[0]!.handler("a bear", fake.ctx);
 
 	assert.equal(fake.generated.length, 0);
 	assert.equal(state.entries.length, 0);
-	assert.match(fake.notifications[0]?.message ?? "", /не зарегистрирована/);
+	assert.match(fake.notifications[0]?.message ?? "", /is not registered/);
 	assert.deepEqual(fake.statuses, []);
 });
 
@@ -346,11 +346,11 @@ test("handler reports an empty result", async () => {
 	const { pi, state } = fakePi();
 	registerImageCommand(pi);
 
-	await state.commands[0]!.handler("медведь", fake.ctx);
+	await state.commands[0]!.handler("a bear", fake.ctx);
 
 	assert.equal(state.entries.length, 0);
 	assert.equal(fake.notifications.at(-1)?.type, "error");
-	assert.match(fake.notifications.at(-1)?.message ?? "", /не вернул ни одной картинки/);
+	assert.match(fake.notifications.at(-1)?.message ?? "", /returned no images/);
 });
 
 test("handler reports an aborted generation as a warning", async () => {
@@ -358,7 +358,7 @@ test("handler reports an aborted generation as a warning", async () => {
 	const { pi, state } = fakePi();
 	registerImageCommand(pi);
 
-	await state.commands[0]!.handler("медведь", fake.ctx);
+	await state.commands[0]!.handler("a bear", fake.ctx);
 
 	assert.equal(state.entries.length, 0);
 	assert.equal(fake.notifications.at(-1)?.type, "warning");
@@ -369,7 +369,7 @@ test("handler survives generateImages throwing", async () => {
 	const { pi, state } = fakePi();
 	registerImageCommand(pi);
 
-	await state.commands[0]!.handler("медведь", fake.ctx);
+	await state.commands[0]!.handler("a bear", fake.ctx);
 
 	assert.equal(state.entries.length, 0);
 	assert.match(fake.notifications.at(-1)?.message ?? "", /boom/);
@@ -388,7 +388,7 @@ test(
 		});
 		const { pi, state } = fakePi();
 
-		await runImageCommand(pi, "два медведя", fake.ctx);
+		await runImageCommand(pi, "two bears", fake.ctx);
 
 		assert.equal(state.entries.length, 1);
 		const data = state.entries[0]?.data as { images: { mimeType: string }[] };
@@ -414,14 +414,14 @@ test(
 		});
 		const renderer = createImageEntryRenderer();
 		const lines = renderer(
-			{ customType: IMAGE_ENTRY_TYPE, data: { prompt: "медведь", images: [picture!] } } as never,
+			{ customType: IMAGE_ENTRY_TYPE, data: { prompt: "a bear", images: [picture!] } } as never,
 			{ expanded: false } as never,
 			theme,
 		)!
 			.render(80)
 			.join("\n");
 
-		assert.match(lines, /медведь/);
+		assert.match(lines, /a bear/);
 		assert.match(lines, /gigachat-image-20250607-153012-1\.png/);
 		assert.match(lines, /image\/png/);
 	}),
@@ -434,7 +434,7 @@ test("entry renderer degrades to text when the file is gone", async () => {
 		{
 			customType: IMAGE_ENTRY_TYPE,
 			data: {
-				prompt: "медведь",
+				prompt: "a bear",
 				images: [{ path: "/nonexistent/gigachat-image-1.png", mimeType: "image/png", bytes: 8 }],
 			},
 		} as never,
@@ -450,7 +450,7 @@ test("entry renderer degrades to text when the file is gone", async () => {
 test("entry renderer ignores entries without images", () => {
 	const renderer = createImageEntryRenderer();
 	const component = renderer(
-		{ customType: IMAGE_ENTRY_TYPE, data: { prompt: "медведь", images: [] } } as never,
+		{ customType: IMAGE_ENTRY_TYPE, data: { prompt: "a bear", images: [] } } as never,
 		{ expanded: false } as never,
 		theme,
 	);

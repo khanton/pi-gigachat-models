@@ -94,7 +94,7 @@ test("generateImages sends the image_generate tool and a text content block", as
 		{ match: "/content", respond: () => imageContentResponse() },
 	]);
 
-	const result = await generateImages(MODEL, prompt("нарисуй кота"), { apiKey: "token", fetch: fetchImpl });
+	const result = await generateImages(MODEL, prompt("draw a cat"), { apiKey: "token", fetch: fetchImpl });
 
 	assert.equal(result.stopReason, "stop");
 	assert.equal(result.output.length, 1);
@@ -110,7 +110,7 @@ test("generateImages sends the image_generate tool and a text content block", as
 	assert.equal(body.stream, false);
 	const messages = body.messages as { role: string; content: { type: string; text?: string }[] }[];
 	assert.equal(messages[0]?.role, "user");
-	assert.deepEqual(messages[0]?.content, [{ type: "text", text: "нарисуй кота" }]);
+	assert.deepEqual(messages[0]?.content, [{ type: "text", text: "draw a cat" }]);
 });
 
 test("generateImages lets GIGACHAT_IMAGE_MODEL pick the model that runs the tool", async () => {
@@ -119,10 +119,10 @@ test("generateImages lets GIGACHAT_IMAGE_MODEL pick the model that runs the tool
 	process.env.GIGACHAT_IMAGE_MODEL = "GigaChat-3-Pro";
 	try {
 		const { fetchImpl, requests } = routedFetch([
-			{ match: "/chat/completions", respond: () => v2Response({ text: "рисую" }) },
+			{ match: "/chat/completions", respond: () => v2Response({ text: "drawing" }) },
 		]);
 
-		const result = await generateImages(MODEL, prompt("нарисуй кота"), { apiKey: "token", fetch: fetchImpl });
+		const result = await generateImages(MODEL, prompt("draw a cat"), { apiKey: "token", fetch: fetchImpl });
 
 		assert.equal(result.stopReason, "error");
 		const body = JSON.parse(String(requests[0]?.init.body)) as Record<string, unknown>;
@@ -139,7 +139,7 @@ test("generateImages explains a model id the service does not know", async () =>
 		{ match: "/chat/completions", respond: () => jsonResponse({ status: 404, message: "No such model" }, 404) },
 	]);
 
-	const result = await generateImages(MODEL, prompt("нарисуй кота"), { apiKey: "token", fetch: fetchImpl });
+	const result = await generateImages(MODEL, prompt("draw a cat"), { apiKey: "token", fetch: fetchImpl });
 
 	assert.equal(result.stopReason, "error");
 	assert.match(result.errorMessage ?? "", /GigaChat-2-Max/);
@@ -154,7 +154,7 @@ test("generateImages uploads reference images before asking for a generation", a
 		{ match: "/content", respond: () => imageContentResponse() },
 	]);
 
-	const result = await generateImages(MODEL, prompt("сделай похожее", [{ type: "image", data: PNG_BASE64, mimeType: "image/png" }]), {
+	const result = await generateImages(MODEL, prompt("make something similar", [{ type: "image", data: PNG_BASE64, mimeType: "image/png" }]), {
 		apiKey: "token",
 		fetch: fetchImpl,
 	});
@@ -166,7 +166,7 @@ test("generateImages uploads reference images before asking for a generation", a
 	assert.ok(uploadIndex < chatIndex, "the upload happens before the chat call");
 	const body = JSON.parse(String(requests[chatIndex]?.init.body)) as { messages: { content: Record<string, unknown>[] }[] };
 	assert.deepEqual(body.messages[0]?.content, [
-		{ type: "text", text: "сделай похожее" },
+		{ type: "text", text: "make something similar" },
 		{ type: "files", files: [{ id: "uploaded-1" }] },
 	]);
 });
@@ -178,7 +178,7 @@ test("generateImages downloads every returned image and reports usage", async ()
 		{ match: "/content", respond: () => imageContentResponse() },
 	]);
 
-	const result = await generateImages(MODEL, prompt("две картинки"), { apiKey: "token", fetch: fetchImpl });
+	const result = await generateImages(MODEL, prompt("two pictures"), { apiKey: "token", fetch: fetchImpl });
 
 	assert.equal(result.stopReason, "stop");
 	assert.equal(result.output.length, 2);
@@ -204,7 +204,7 @@ test("generateImages reports a missing tariff instead of throwing", async () => 
 		{ match: "/chat/completions", respond: () => jsonResponse({ message: "forbidden" }, 403) },
 	]);
 
-	const result = await generateImages(MODEL, prompt("нарисуй кота"), { apiKey: "token", fetch: fetchImpl });
+	const result = await generateImages(MODEL, prompt("draw a cat"), { apiKey: "token", fetch: fetchImpl });
 
 	assert.equal(result.stopReason, "error");
 	assert.match(result.errorMessage ?? "", /image_generate/);
@@ -225,7 +225,7 @@ test("generateImages accepts the v1-shaped choices response", async () => {
 		{ match: "/content", respond: () => imageContentResponse() },
 	]);
 
-	const result = await generateImages(MODEL, prompt("нарисуй кота"), { apiKey: "token", fetch: fetchImpl });
+	const result = await generateImages(MODEL, prompt("draw a cat"), { apiKey: "token", fetch: fetchImpl });
 
 	assert.equal(result.stopReason, "stop");
 	assert.equal(result.responseId, "response-1");
@@ -240,7 +240,7 @@ test("generateImages reports a content-filter refusal", async () => {
 		{ match: "/chat/completions", respond: () => v2Response({ finishReason: "blacklist" }) },
 	]);
 
-	const result = await generateImages(MODEL, prompt("недопустимый запрос"), { apiKey: "token", fetch: fetchImpl });
+	const result = await generateImages(MODEL, prompt("invalid request"), { apiKey: "token", fetch: fetchImpl });
 
 	assert.equal(result.stopReason, "error");
 	assert.match(result.errorMessage ?? "", /blacklist/);
@@ -249,10 +249,10 @@ test("generateImages reports a content-filter refusal", async () => {
 test("generateImages reports an empty generation", async () => {
 	clearFileCache();
 	const { fetchImpl } = routedFetch([
-		{ match: "/chat/completions", respond: () => v2Response({ text: "не могу" }) },
+		{ match: "/chat/completions", respond: () => v2Response({ text: "I cannot" }) },
 	]);
 
-	const result = await generateImages(MODEL, prompt("нарисуй кота"), { apiKey: "token", fetch: fetchImpl });
+	const result = await generateImages(MODEL, prompt("draw a cat"), { apiKey: "token", fetch: fetchImpl });
 
 	assert.equal(result.stopReason, "error");
 	assert.match(result.errorMessage ?? "", /without returning any images/);
@@ -268,7 +268,7 @@ test("generateImages sends the configured client id to generation and downloads"
 			{ match: "/content", respond: () => imageContentResponse() },
 		]);
 
-		await generateImages(MODEL, prompt("нарисуй кота"), { apiKey: "token", fetch: fetchImpl });
+		await generateImages(MODEL, prompt("draw a cat"), { apiKey: "token", fetch: fetchImpl });
 
 		const chat = requests.find((request) => request.url.includes("/chat/completions"));
 		const download = requests.find((request) => request.url.includes("/content"));

@@ -22,7 +22,7 @@
 
 ## 4. Documentation
 
-- [x] 4.1 Add a "Генерация изображений" section to `README.md` with a codemode example (`models.generateImages`) and the tariff caveat, and verify the example matches the API in the tests
+- [x] 4.1 Add an "Image generation" section to `README.md` with a codemode example (`models.generateImages`) and the tariff caveat, and verify the example matches the API in the tests
 - [x] 4.2 Update the capability list in `README.md` ("Not supported yet" must no longer claim images are unavailable) and verify the section reflects the new image model
 - [x] 4.3 Run `npm run typecheck && npm run lint && npm test` and verify all three succeed
 

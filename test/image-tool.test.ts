@@ -132,18 +132,18 @@ test(
 		const { ctx, prompts } = toolContext({ cwd });
 		const definition = imageToolDefinition();
 
-		const result = await definition.execute("call-1", { prompt: "медведь на велосипеде" }, undefined, undefined, ctx);
+		const result = await definition.execute("call-1", { prompt: "a bear on a bicycle" }, undefined, undefined, ctx);
 
-		assert.deepEqual(prompts, ["медведь на велосипеде"]);
+		assert.deepEqual(prompts, ["a bear on a bicycle"]);
 		const text = result.content[0];
 		assert.equal(text?.type, "text");
-		assert.match(text?.type === "text" ? text.text : "", /сохранено в/);
+		assert.match(text?.type === "text" ? text.text : "", /saved to/);
 		const images = result.content.filter((block) => block.type === "image");
 		assert.equal(images.length, 1);
 		assert.equal(result.isError, undefined);
 
 		const details = result.details as { prompt: string; images: { path: string }[] };
-		assert.equal(details.prompt, "медведь на велосипеде");
+		assert.equal(details.prompt, "a bear on a bicycle");
 		assert.deepEqual(await readdir(cwd), [details.images[0]!.path.split("/").pop()!]);
 		assert.match(details.images[0]!.path, /gigachat-image-\d{8}-\d{6}-1\.png$/);
 	}),
@@ -157,7 +157,7 @@ test(
 			response: errorResponse("GigaChat image generation requires an access token; run /login gigachat."),
 		});
 
-		const result = await imageToolDefinition().execute("call-1", { prompt: "медведь" }, undefined, undefined, ctx);
+		const result = await imageToolDefinition().execute("call-1", { prompt: "a bear" }, undefined, undefined, ctx);
 
 		assert.equal(result.isError, true);
 		const text = result.content[0];
@@ -170,17 +170,17 @@ test(
 test("execute reports an empty result as an error", async () => {
 	const { ctx } = toolContext({ cwd: tmpdir(), response: successResponse([]) });
 
-	const result = await imageToolDefinition().execute("call-1", { prompt: "медведь" }, undefined, undefined, ctx);
+	const result = await imageToolDefinition().execute("call-1", { prompt: "a bear" }, undefined, undefined, ctx);
 
 	assert.equal(result.isError, true);
 	const text = result.content[0];
-	assert.match(text?.type === "text" ? text.text : "", /не вернул ни одной картинки/);
+	assert.match(text?.type === "text" ? text.text : "", /returned no images/);
 });
 
 test("execute reports an unexpected throw as an error result", async () => {
 	const { ctx } = toolContext({ cwd: tmpdir(), response: new Error("boom") });
 
-	const result = await imageToolDefinition().execute("call-1", { prompt: "медведь" }, undefined, undefined, ctx);
+	const result = await imageToolDefinition().execute("call-1", { prompt: "a bear" }, undefined, undefined, ctx);
 
 	assert.equal(result.isError, true);
 	const text = result.content[0];
@@ -201,7 +201,7 @@ test("execute prefers the tool signal over the session signal", async () => {
 		return successResponse([{ type: "image", data: PNG_BASE64, mimeType: "image/png" }]);
 	};
 
-	await imageToolDefinition().execute("call-1", { prompt: "медведь" }, toolSignal, undefined, ctx);
+	await imageToolDefinition().execute("call-1", { prompt: "a bear" }, toolSignal, undefined, ctx);
 
 	assert.equal(used, toolSignal);
 });

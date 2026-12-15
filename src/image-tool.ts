@@ -2,7 +2,7 @@
  * `gigachat_image` — the image generator the model itself can call.
  *
  * `/gigachat-image` only helps a user who remembers it. The natural request —
- * "создай изображение медведя на велосипеде" — otherwise reaches Pi's built-in
+ * "create an image of a bear on a bicycle" — otherwise reaches Pi's built-in
  * `imagegen` tool, which targets OpenAI and cannot see a provider image model. The
  * tool closes that gap: the model calls it, and the result carries the pictures so
  * the default renderer shows them inline.
@@ -36,7 +36,7 @@ const PARAMETERS = Type.Object({
 		minLength: 1,
 		description:
 			"What to draw, in natural language: subject, style, composition and details, for example " +
-			"\"акварель: бурый медведь едет на красном велосипеде по лесной тропинке\".",
+			"\"watercolor: a brown bear riding a red bicycle along a forest path\".",
 	}),
 });
 
@@ -118,10 +118,10 @@ export function imageToolDefinition() {
 			}
 
 			const paths = outcome.images.map((picture) => picture.path).join("\n");
-			const count = outcome.images.length === 1 ? "1 изображение" : `${outcome.images.length} изображения`;
+			const count = outcome.images.length === 1 ? "1 image" : `${outcome.images.length} images`;
 			return {
 				content: [
-					{ type: "text" as const, text: `GigaChat: ${count} сохранено в\n${paths}` },
+					{ type: "text" as const, text: `GigaChat: ${count} saved to\n${paths}` },
 					...outcome.blocks,
 				],
 				details: { prompt: params.prompt, images: outcome.images } satisfies ImageToolDetails,

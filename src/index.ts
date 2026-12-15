@@ -12,7 +12,7 @@
  *   pi install ./                  # install into the personal package list
  *   /login gigachat                # store the Authorization key
  *   /model gigachat/GigaChat-2-Max # select a model
- *   /gigachat-image медведь на велосипеде # generate a picture into the cwd
+ *   /gigachat-image a bear on a bicycle # generate a picture into the cwd
  */
 
 import { createProvider, type Provider } from "@earendil-works/pi-ai";

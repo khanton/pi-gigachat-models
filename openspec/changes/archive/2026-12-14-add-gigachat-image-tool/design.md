@@ -17,7 +17,7 @@ at runtime, and `session_start` / `model_select` report which model is active.
 
 **Goals:**
 
-- "Создай изображение…" reaches GigaChat without the user naming a command.
+- "Create an image…" reaches GigaChat without the user naming a command.
 - The picture shows up inline and is saved, exactly like `/gigachat-image`.
 - No image request is silently routed to a provider the user is not signed in to.
 

@@ -246,7 +246,7 @@ export async function generateImageFiles(
 		return {
 			ok: false,
 			severity: "error",
-			message: `GigaChat: модель изображений ${PROVIDER_ID}/${IMAGE_MODEL_ID} не зарегистрирована — переустановите пакет или выполните /reload.`,
+			message: `GigaChat: image model ${PROVIDER_ID}/${IMAGE_MODEL_ID} is not registered — reinstall the package or run /reload.`,
 		};
 	}
 
@@ -262,15 +262,15 @@ export async function generateImageFiles(
 			{ ...(ctx.signal ? { signal: ctx.signal } : {}) },
 		);
 	} catch (error) {
-		return { ok: false, severity: "error", message: `GigaChat: запрос генерации не удался — ${errorMessage(error)}` };
+		return { ok: false, severity: "error", message: `GigaChat: image generation request failed — ${errorMessage(error)}` };
 	}
 
 	if (result.stopReason === "aborted") {
-		return { ok: false, severity: "warning", message: "GigaChat: генерация прервана." };
+		return { ok: false, severity: "warning", message: "GigaChat: generation aborted." };
 	}
 	if (result.stopReason !== "stop") {
-		const detail = result.errorMessage ?? "сервис не объяснил причину";
-		return { ok: false, severity: "error", message: `GigaChat: изображение не создано — ${detail}` };
+		const detail = result.errorMessage ?? "the service provided no explanation";
+		return { ok: false, severity: "error", message: `GigaChat: image generation failed — ${detail}` };
 	}
 
 	const blocks = imageBlocks(result.output);
@@ -278,7 +278,7 @@ export async function generateImageFiles(
 		return {
 			ok: false,
 			severity: "error",
-			message: "GigaChat: сервис завершил запрос, но не вернул ни одной картинки. Попробуйте более явный промпт.",
+			message: "GigaChat: the service completed the request but returned no images. Try a more explicit prompt.",
 		};
 	}
 
@@ -286,7 +286,7 @@ export async function generateImageFiles(
 		const saved = await saveImages(blocks, { cwd: ctx.cwd, stamp: formatStamp(new Date()) });
 		return { ok: true, images: saved, blocks };
 	} catch (error) {
-		return { ok: false, severity: "error", message: `GigaChat: изображение получено, но не сохранено — ${errorMessage(error)}` };
+		return { ok: false, severity: "error", message: `GigaChat: image received but could not be saved — ${errorMessage(error)}` };
 	}
 }
 
@@ -306,7 +306,7 @@ export async function runImageCommand(
 		const outcome = await generateImageFiles(prompt, ctx, {
 			onStart: () => {
 				started = true;
-				ctx.ui.setStatus(IMAGE_ENTRY_TYPE, "GigaChat: генерирую изображение…");
+				ctx.ui.setStatus(IMAGE_ENTRY_TYPE, "GigaChat: generating an image…");
 			},
 		});
 		if (!outcome.ok) {
@@ -316,7 +316,7 @@ export async function runImageCommand(
 
 		pi.appendEntry<ImageEntryData>(IMAGE_ENTRY_TYPE, { prompt, images: outcome.images });
 		const paths = outcome.images.map((picture) => picture.path).join(", ");
-		ctx.ui.notify(`GigaChat: изображение сохранено — ${paths}`, "info");
+		ctx.ui.notify(`GigaChat: image saved — ${paths}`, "info");
 	} finally {
 		// Clear only a status that was actually set: an unregistered model never
 		// reaches the progress callback, and a stray clear would rewrite the footer.
@@ -335,18 +335,18 @@ export function registerImageCommand(pi: ExtensionAPI): void {
 	pi.registerEntryRenderer<ImageEntryData>(IMAGE_ENTRY_TYPE, createImageEntryRenderer());
 
 	pi.registerCommand(IMAGE_COMMAND, {
-		description: "Сгенерировать изображение в GigaChat (usage: /gigachat-image <промпт>)",
+		description: "Generate an image with GigaChat (usage: /gigachat-image <prompt>)",
 		handler: async (args, ctx) => {
 			let prompt = args.trim();
 			if (prompt.length === 0) {
 				if (!ctx.hasUI) {
-					ctx.ui.notify("Использование: /gigachat-image <промпт>", "error");
+					ctx.ui.notify("Usage: /gigachat-image <prompt>", "error");
 					return;
 				}
-				const edited = await ctx.ui.editor("GigaChat: опишите изображение");
+				const edited = await ctx.ui.editor("GigaChat: describe the image");
 				prompt = edited?.trim() ?? "";
 				if (prompt.length === 0) {
-					ctx.ui.notify("GigaChat: промпт не задан, генерация отменена.", "warning");
+					ctx.ui.notify("GigaChat: no prompt provided, generation cancelled.", "warning");
 					return;
 				}
 			}

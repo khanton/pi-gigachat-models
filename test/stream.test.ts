@@ -40,7 +40,7 @@ function captureFetch(response: Response): { fetchImpl: typeof globalThis.fetch;
 test("streams text, usage and the response model", async () => {
 	const { fetchImpl, requests } = captureFetch(
 		sseResponse([
-			'data: {"choices":[{"delta":{"content":"Привет","role":"assistant"},"index":0}],"model":"GigaChat-2-Max:2.0.28.2"}\n\n',
+			'data: {"choices":[{"delta":{"content":"\u041f\u0440\u0438\u0432\u0435\u0442","role":"assistant"},"index":0}],"model":"GigaChat-2-Max:2.0.28.2"}\n\n',
 			'data: {"choices":[{"delta":{"content":"!"},"index":0}]}\n\n',
 			'data: {"choices":[{"delta":{"content":""},"index":0,"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7,"precached_prompt_tokens":1}}\n\n',
 			"data: [DONE]\n\n",
@@ -61,7 +61,7 @@ test("streams text, usage and the response model", async () => {
 	assert.equal(message.responseModel, "GigaChat-2-Max:2.0.28.2");
 	assert.deepEqual(
 		message.content.map((block) => (block.type === "text" ? block.text : block.type)),
-		["Привет!"],
+		["\u041f\u0440\u0438\u0432\u0435\u0442!"],
 	);
 	assert.equal(message.usage.input, 5);
 	assert.equal(message.usage.output, 2);

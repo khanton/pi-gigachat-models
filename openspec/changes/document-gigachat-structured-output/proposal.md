@@ -30,7 +30,7 @@ None.
 
 ## Impact
 
-- `README.md` gains a "Структурированный вывод" section.
+- `README.md` gains a "Structured output" section.
 - `test/wire.test.ts` gains one passthrough test.
 - No runtime behaviour changes; users who already set `samplingParams` keep
   working, they simply gain documentation.

@@ -1,7 +1,7 @@
 /**
  * Manual debug harness for GigaChat image generation, hitting the live API.
  *
- *   node scripts/debug-image.ts "медведь на велосипеде"
+ *   node scripts/debug-image.ts "a bear on a bicycle"
  *
  * Reads the `gigachat` entry from ~/.pi/agent/auth.json (or GIGACHAT_* env),
  * exchanges the Authorization key for an access token, runs the provider's

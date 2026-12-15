@@ -20,6 +20,11 @@ GigaChat provider for pi: Authorization-key login, streaming chat completions, a
 - `test/` — Test suite
 - `package.json` — Dependencies and scripts
 
+## Text Language
+- Use English for all repository-authored text: documentation, comments, UI messages, errors, tool descriptions, examples, and test descriptions.
+- Do not introduce Russian letters or other Cyrillic characters into these texts.
+- External API responses and user input may contain Cyrillic; preserve their handling. In tests or matching logic that require Cyrillic data, use Unicode escape sequences instead of literal Cyrillic characters.
+
 ## Development Commands
 - `npm run typecheck` — TypeScript type checking
 - `npm run test` — Run tests

@@ -55,13 +55,13 @@ function emitTrace(event: {
 
 
 /**
- * Обновляет строку статуса (и fancy footer, если он активен) с процентами использования токенов.
- * - Точные счётчики показываются всегда.
- * - Проценты считаются от того лимита, который расходует счётчик: input и total —
- *   от `model.contextWindow`, output — от `model.maxTokens`. Недоступный лимит
- *   убирает только свою процентную долю, счётчики остаются.
- * - Проценты округляются вниз и ограничены 100%.
- * - Работает и без fancy footer: обновляет обычный статус через onResponse.
+ * Updates the status line (and fancy footer, when active) with token usage percentages.
+ * - Exact counts are always shown.
+ * - Percentages use the limit consumed by each counter: input and total use
+ *   `model.contextWindow`, and output uses `model.maxTokens`. A missing limit
+ *   removes only its own percentage; counts remain visible.
+ * - Percentages are rounded down and capped at 100%.
+ * - Also works without the fancy footer: updates the regular status through onResponse.
  */
 function updateTokenUsageStatus(
 	model: Model<Api>,
@@ -83,7 +83,7 @@ function updateTokenUsageStatus(
 	const withShare = (count: number, pct: number | null, label: string): string =>
 		pct === null ? `${count} ${label}` : `${count} ${label} (${pct}%)`;
 
-	// Если есть fancy footer — обновляем его; без единого процента не трогаем его вовсе
+	// Update the fancy footer when available; leave it untouched if no percentages are available
 	const pi = (globalThis as typeof globalThis & {
 		pi?: { fancyFooter?: { setLeft?: (text: string) => void } };
 	}).pi;
@@ -102,7 +102,7 @@ function updateTokenUsageStatus(
 		}
 	}
 
-	// Обычный статус через onResponse
+	// Regular status through onResponse
 	if (onResponse) {
 		const statusText = [
 			withShare(input, inputPct, 'in'),
@@ -223,7 +223,7 @@ function applyUsage(model: Model<Api>, output: AssistantMessage, usage: NonNulla
 	next.cost = calculateCost(model, next);
 	output.usage = next;
 
-	// Обновляем статус с процентами использования токенов
+	// Update the status with token usage percentages
 	updateTokenUsageStatus(model, next);
 }
 

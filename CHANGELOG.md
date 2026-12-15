@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.7] — 2026-12-15
+
+### Changed
+
+- Translate remaining UI messages, comments, examples, and planning documents to
+  English. Use Unicode escapes for Cyrillic API matching and UTF-8 test data.
+- Document the English-only repository text policy in `AGENTS.md`.
+
 ## [0.4.6] — 2026-12-14
 
 ### Changed
@@ -35,7 +43,7 @@ All notable changes to this project are documented here. The format follows
 
 - **`gigachat_image` lets the model generate pictures itself.** The provider
   registers a tool with a prompt snippet and guidelines that name GigaChat as the
-  image generator of the session, so "создай изображение …" reaches GigaChat
+  image generator of the session, so "create an image …" reaches GigaChat
   without the user remembering `/gigachat-image`. The tool saves each picture into
   the working directory with the same naming rules as the command and returns it
   as an inline image block. While a GigaChat model is active, Pi's OpenAI
@@ -44,7 +52,7 @@ All notable changes to this project are documented here. The format follows
   that has no access to the GigaChat model. Both surfaces now share one
   generation helper, so file names, extensions and error wording cannot drift.
 
-- **`/gigachat-image <промпт>` generates a picture without leaving Pi.** The
+- **`/gigachat-image <prompt>` generates a picture without leaving Pi.** The
   command asks `gigachat/GigaChat-Image` for an image through the session's model
   registry, writes it into the working directory as
   `gigachat-image-<YYYYMMDD-HHmmss>-<n>.<ext>` and draws it in the transcript.

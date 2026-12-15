@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.6] — 2026-12-14
+
 ### Changed
 
 - **The image chapter of the README is in English**, like the rest of the file:

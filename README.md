@@ -161,6 +161,53 @@ one picture (further pictures of the same pi message follow as `user` messages)
 and a request holds at most ten, older ones are replaced with an `[image omitted …]`
 note.
 
+## Structured output
+
+Set `response_format` through `samplingParams` in
+`~/.pi/agent/models.json`. For example, merge this provider override into your
+existing configuration:
+
+```json
+{
+  "providers": {
+    "gigachat": {
+      "modelOverrides": {
+        "GigaChat-2-Max": {
+          "samplingParams": {
+            "response_format": {
+              "type": "json_schema",
+              "json_schema": {
+                "name": "answer",
+                "strict": true,
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "answer": { "type": "string" }
+                  },
+                  "required": ["answer"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+With `strict: true`, object schemas must include `required`; list all properties
+that must be present in the answer, as above. The provider forwards the format
+unchanged and does not validate the schema locally; GigaChat reports invalid
+formats. To request plain text instead, use `"response_format": { "type": "text" }`.
+
+Sampling parameters are applied last, so they override matching named request
+fields such as `temperature`. Current chat requests use v1, where
+`response_format` is a top-level field. The planned v2 chat migration places it
+under `model_options`; that migration has not shipped yet, and no manual v2
+nesting is needed for the configuration above.
+
 ## Image generation
 
 `/gigachat-image <prompt>` is the shortest path: the picture is written into the
@@ -283,7 +330,9 @@ Supported:
   call context,
 - aborting a request, request timeouts (`timeoutMs`), context-overflow
   normalization so pi can compact, and clear `401`/`429` error messages,
-- `samplingParams` passthrough (`top_p`, `repetition_penalty`, …),
+- `samplingParams` passthrough (`top_p`, `repetition_penalty`, …), including
+  structured output via `response_format` (`json_schema` or `text`); see
+  [Structured output](#structured-output),
 - image generation through the built-in `image_generate` tool and pi's image
   model contract (see [Image generation](#image-generation)),
 - image input: attach a picture in pi (`@screenshot.png`, drag-and-drop, or an

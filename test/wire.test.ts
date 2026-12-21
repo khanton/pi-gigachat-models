@@ -283,6 +283,48 @@ test("buildRequest omits functions without tools and honours an explicit tool ch
 	assert.equal(disabled.function_call, "none");
 });
 
+test("buildRequest forwards a strict JSON schema response format unchanged", () => {
+	const responseFormat = {
+		type: "json_schema",
+		json_schema: {
+			name: "answer",
+			strict: true,
+			schema: {
+				type: "object",
+				properties: { answer: { type: "string" } },
+				required: ["answer"],
+				additionalProperties: false,
+			},
+		},
+	};
+	const original = structuredClone(responseFormat);
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages: [],
+		tools: [],
+		stream: true,
+		samplingParams: { response_format: responseFormat, repetition_penalty: 1.1 },
+	});
+
+	assert.deepEqual(request.response_format, original);
+	assert.deepEqual(responseFormat, original);
+	assert.equal(request.repetition_penalty, 1.1);
+});
+
+test("buildRequest forwards a plain text response format without schema fields", () => {
+	const request = buildRequest({
+		model: "GigaChat-2-Max",
+		systemPrompt: "",
+		messages: [],
+		tools: [],
+		stream: true,
+		samplingParams: { response_format: { type: "text" } },
+	});
+
+	assert.deepEqual(request.response_format, { type: "text" });
+});
+
 test("buildRequest lets sampling parameters override named fields", () => {
 	const request = buildRequest({
 		model: "GigaChat",

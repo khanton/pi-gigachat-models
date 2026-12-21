@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.8] — 2026-12-21
+
+### Added
+
+- Document structured output through `samplingParams.response_format`, including
+  a `models.json` example, strict schema requirements and the planned v2 placement.
+- Add regression tests for unchanged JSON Schema and plain-text response formats.
+
+### Fixed
+
+- Synchronize the request user agent with the package version.
+
 ## [0.4.7] — 2026-12-15
 
 ### Changed

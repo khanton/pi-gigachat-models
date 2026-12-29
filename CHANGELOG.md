@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.9] — 2026-12-21
+
+### Fixed
+
+- Declare `typebox` as a host-provided peer dependency instead of a runtime
+  dependency, removing the extension loader warning on pi startup.
+
 ## [0.4.8] — 2026-12-21
 
 ### Added
